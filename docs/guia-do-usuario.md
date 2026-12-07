@@ -108,16 +108,25 @@ O topo e a barra lateral formam uma moldura só. No topo ficam o seu nome (vem d
 o ponto de sincronização (verde: sincronizando com o Drive; vermelho: desligada, sem internet ou
 com erro; passe o mouse para ver o motivo) e o nome da pasta ativa. A barra lateral tem:
 
-- **Início**, **Novo projeto** (abre a janela de criação) e, no app desktop, **Abrir projeto**;
-- **Pastas** — os projetos conhecidos. Um clique seleciona; dois cliques abrem;
+- **Início**, **Novo projeto** (abre a janela de criação) e, no app desktop, **Abrir projeto** e
+  **Trocar cofre**;
+- **Livros** — os livros, pelo título. Um clique seleciona; dois cliques abrem. No app desktop,
+  com um **cofre** escolhido, a lista mostra os livros que estão na pasta do cofre (veja abaixo);
+  sem cofre, os projetos abertos recentemente;
 - no pé da barra, separados por um traço: **Música** (o player compacto, com o que está tocando e
   os controles; abre para cima) e **Configurações**.
 
 Recolha a barra com o botão no topo dela ou com **Ctrl+\\**; recolhida, ela vira um trilho de ícones.
 
+**Cofre (app desktop):** o cofre é a pasta onde ficam os seus livros (por exemplo, "Documentos/Meus
+livros"), cada livro numa subpasta. **Escolher cofre** / **Trocar cofre** pede essa pasta; a lista
+**Livros** passa a mostrar os projetos que estão nela (e a própria pasta, se ela for um projeto). O
+app lembra o cofre. Para ver livros de outra pasta, troque de cofre. **Novo projeto** sugere criar o
+livro dentro do cofre.
+
 No centro ficam o livro em 3D do projeto ativo (arraste para girar; clique para abrir a capa e
 folhear o miolo diagramado), os números do projeto, o progresso, a atividade recente e, com uma
-conta Google conectada, os projetos que estão no Drive. Os outros projetos ficam em **Pastas**, na
+conta Google conectada, os projetos que estão no Drive. Os outros livros ficam em **Livros**, na
 barra lateral.
 
 A capa e a quarta capa do livro 3D vêm do projeto gráfico de cada livro: se você enviou a **capa
@@ -226,6 +235,10 @@ com a imagem da ficha (ou o ícone do tipo, sem imagem) e o nome.
 - **Nova nota:** o botão de cada aba (**Novo personagem**, **Novo lugar**, **Nova ideia**, **Novo
   calendário**, **Novo idioma**, **Nova organização**) cria a nota e abre a ficha. Cada tipo fica
   numa subpasta de `notas/` (`calendarios/`, `idiomas/`, `organizacoes/`…).
+- **Renomear e excluir:** ao passar o mouse num cartão aparecem o lápis (**Renomear**: digite o
+  nome novo e tecle Enter; Esc cancela) e a lixeira (**Excluir**, com confirmação). Os mesmos botões
+  ficam embaixo do nome, na ficha. Renomear troca também os `[[links]]` para a nota; excluir manda a
+  nota (ficha e anotações) para a Lixeira, de onde dá para restaurar.
 - **Ficha:** clique no cartão para abrir a página própria da nota, com:
   - as **imagens** (retratos do personagem, fotos do lugar): clique no quadro para escolher (pode
     marcar várias de uma vez; com imagens já na ficha, o clique adiciona mais), ou arraste uma ou
@@ -322,7 +335,7 @@ depois, em cinco passos (a lista à esquerda mostra o resumo e marca os prontos;
    As palavras que faltam aparecem listadas; **Criar essas palavras** acrescenta todas ao
    dicionário. É um rascunho para ajustar, não um tradutor perfeito.
 
-**Outro modelo** recomeça o idioma do zero. **Excluir idioma** (no topo da página, ou a lixeira que aparece no cartão ao passar o mouse na aba Idiomas) manda o idioma para a Lixeira, de onde dá para restaurá-lo com tudo. O idioma fica em `.talia/idiomas/` e vai junto na
+**Outro modelo** recomeça o idioma do zero. **Excluir idioma** (no topo da página, ou a lixeira do cartão) manda o idioma para a Lixeira, de onde dá para restaurá-lo com tudo. O idioma fica em `.talia/idiomas/` e vai junto na
 sincronização.
 
 #### Calendários: linha do tempo e calendários do mundo

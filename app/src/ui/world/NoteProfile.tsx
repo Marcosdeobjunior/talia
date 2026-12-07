@@ -13,6 +13,8 @@ import type { Note } from "../../manuscript/types";
 import { DOC_ICON, KIND_LABEL } from "../../links/context";
 import { attachmentUrl } from "../../editor/attachments";
 import { Icon } from "../common/Icon";
+import { InlineEdit } from "../common/InlineEdit";
+import { ConfirmRow } from "../workspace/ManuscriptTree";
 import { CalendarEditor } from "./CalendarEditor";
 import { LanguageEditor } from "./LanguageEditor";
 import { EmblemPanel, PlaceRegion } from "./PlaceRegion";
@@ -58,6 +60,20 @@ export function NoteProfile({
   onOpenNote(id: string): void;
 }) {
   const change = useApp((s) => s.change);
+  /** Nome em edição e confirmação de exclusão, no topo da ficha. */
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const rename = (t: string) => {
+    setRenaming(false);
+    void renameDocAndLinks((p) => renameNote(p, note.id, t), note.id);
+  };
+  const remove = () => {
+    setDeleting(false);
+    void change(
+      (p) => removeNote(p, note.id),
+      async () => onBack(),
+    );
+  };
   const openDoc = useApp((s) => s.openDoc);
   const addAttachments = useApp((s) => s.addAttachments);
   const input = useRef<HTMLInputElement>(null);
@@ -341,7 +357,33 @@ export function NoteProfile({
             <Icon name={KIND_ICON[note.kind]} size={13} /> {label.one}
             {note.fields?.papel && <span className="profile-role">{note.fields.papel}</span>}
           </p>
-          <h2>{note.title}</h2>
+          {renaming ? (
+            <InlineEdit
+              className="profile-title-edit"
+              value={note.title}
+              label={`Novo nome de ${note.title}`}
+              onCommit={rename}
+              onCancel={() => setRenaming(false)}
+            />
+          ) : (
+            <h2>{note.title}</h2>
+          )}
+          <div className="profile-actions">
+            <button type="button" className="btn ghost sm" onClick={() => setRenaming(true)}>
+              <Icon name="edit" size={14} /> Renomear
+            </button>
+            <button type="button" className="btn ghost sm" onClick={() => setDeleting(true)}>
+              <Icon name="trash" size={14} /> Excluir
+            </button>
+          </div>
+          {deleting && (
+            <ConfirmRow
+              text={`Excluir “${note.title}”?`}
+              detail="Vai para a Lixeira, com a ficha e as anotações. Dá para restaurar."
+              onYes={remove}
+              onNo={() => setDeleting(false)}
+            />
+          )}
           {worldBurg && (
             <button
               type="button"

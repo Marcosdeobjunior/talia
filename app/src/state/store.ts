@@ -90,6 +90,11 @@ interface AppState {
    * Fica guardada, então o app volta para ela ao abrir.
    */
   activeFolder: string | null;
+  /**
+   * Cofre: a pasta-biblioteca cujos livros (subpastas que são projetos)
+   * aparecem na tela inicial. Só no desktop; null = lista dos recentes.
+   */
+  library: string | null;
   saveState: SaveState;
   message: string | null;
   /** "info" para avisos comuns; "error" (padrão) para problemas. */
@@ -102,6 +107,8 @@ interface AppState {
   /** Escolhe a pasta ativa da tela inicial (sem abrir o projeto). */
   setActiveFolder(root: string | null): void;
   refreshVaults(): Promise<void>;
+  /** Escolhe outra pasta como cofre e mostra os livros dela. */
+  chooseLibrary(): Promise<void>;
   /**
    * Cria um projeto. Por padrão já abre o projeto; com `open: false` só o
    * coloca na lista. Devolve a raiz criada, ou o erro (null = cancelado).
@@ -155,6 +162,7 @@ interface AppState {
 const SAMPLE_FLAG = "talia.sampleCreated";
 const LAST_KEY = "talia.lastVault";
 const ACTIVE_KEY = "talia.activeFolder";
+const LIBRARY_KEY = "talia.library";
 let initOnce: Promise<void> | undefined;
 
 function storageGet(key: string) {
@@ -439,7 +447,7 @@ export const useApp = create<AppState>((set, get) => {
     if (!platform) return { ok: false, error: null };
     set({ busy: true });
     try {
-      const root = await platform.chooseNewVaultRoot(folderName(clean));
+      const root = await platform.chooseNewVaultRoot(folderName(clean), get().library ?? undefined);
       if (!root) return { ok: false, error: null };
       await build(platform.fs(root));
       if (openAfter) {
@@ -473,6 +481,7 @@ export const useApp = create<AppState>((set, get) => {
     busy: false,
     folderToConvert: null,
     activeFolder: null,
+    library: storageGet(LIBRARY_KEY),
 
     setActiveFolder(root) {
       storageSet(ACTIVE_KEY, root);
@@ -486,9 +495,66 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async refreshVaults() {
-      const { platform } = get();
-      if (platform) set({ vaults: await platform.knownVaults() });
+      const { platform, library } = get();
+      if (!platform) return;
+      const recent = await platform.knownVaults();
+      if (!library || !platform.listLibrary) {
+        set({ vaults: recent });
+        return;
+      }
+      let roots: string[];
+      try {
+        roots = await platform.listLibrary(library);
+      } catch {
+        // Cofre movido ou inacessível: mostra os recentes até escolher outro.
+        set({
+          vaults: recent,
+          message:
+            "Não foi possível abrir a pasta do cofre. Use “Trocar cofre” para escolher outra.",
+          messageTone: "error",
+        });
+        return;
+      }
+      const byRoot = new Map(recent.map((v) => [v.root, v]));
+      const vaults = await Promise.all(
+        roots.map(async (root): Promise<VaultRef> => {
+          const known = byRoot.get(root);
+          // O título vem do próprio projeto (pode ter mudado em outro computador).
+          const title = await loadProject(platform.fs(root))
+            .then((p) => p.title)
+            .catch(
+              () =>
+                known?.title ??
+                root
+                  .split(/[\\/]+/)
+                  .filter(Boolean)
+                  .pop() ??
+                root,
+            );
+          return { root, title, location: root, openedAt: known?.openedAt };
+        }),
+      );
+      set({ vaults });
     },
+
+    chooseLibrary: () =>
+      guarded(async () => {
+        const root = await get().platform?.chooseLibrary?.();
+        if (!root) return;
+        storageSet(LIBRARY_KEY, root);
+        set({ library: root });
+        await get().refreshVaults();
+        const { vaults, activeFolder } = get();
+        if (!vaults.some((v) => v.root === activeFolder)) {
+          get().setActiveFolder(vaults[0]?.root ?? null);
+        }
+        if (vaults.length === 0) {
+          set({
+            message: "Nenhum livro nessa pasta ainda. Use “Novo projeto” para criar um nela.",
+            messageTone: "info",
+          });
+        }
+      }),
 
     createVault(title, opts = {}) {
       const clean = title.trim() || "Meu livro";

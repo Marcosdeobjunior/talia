@@ -11,7 +11,7 @@ Tália: app desktop para escritores de livros (romance, fantasia, ficção cient
 - Sincronização OPCIONAL com o Google Drive do próprio usuário (escopo drive.file).
 - Modelo de negócio: venda única via Microsoft Store / Mac App Store. Sem servidor próprio.
 - Tudo (interface, docs) em português do Brasil. Mensagens de commit em inglês.
-- Repositório: github.com/Marcosdeobjunior/projetc
+- Repositório: github.com/Marcosdeobjunior/talia (antigo "projetc"; branch principal: claude/lucid-rubin-ssjmgq)
 
 2. ONDE ESTÁ CADA COISA
 -----------------------
