@@ -40,7 +40,8 @@ Tália: app desktop para escritores de livros (romance, fantasia, ficção cient
 - Início: estante de projetos (capas 3D), pastas, projetos no Drive, fundo personalizável.
 - Manuscrito: capítulos e cenas; editor com negrito/itálico/destaque/alinhamento, anexos,
   [[links]] estilo Obsidian, menções automáticas a notas, comentários ancorados no texto,
-  aparência do texto ajustável, contagem de palavras.
+  aparência do texto ajustável, contagem de palavras. Imagens no livro: largura livre
+  (10–100% da linha, alça de redimensionar), página inteira, alinhamento e legenda.
 - Mundo: notas com fichas (personagens, lugares, organizações, ideias), dicas da ficha de
   personagem, brasões/bandeiras, mapa local de povoados, calendários do mundo, linha do
   tempo com avisos de continuidade, idiomas inventados (fonologia, dicionário, escrita
@@ -65,6 +66,7 @@ Tália: app desktop para escritores de livros (romance, fantasia, ficção cient
 - Excluir = mover para .talia/lixeira/. Nunca apagar dados do usuário.
 - Schema do editor (editor/extensions.ts) e conversor Markdown (markdown/parse.ts,
   serialize.ts) andam juntos; ida e volta testada em markdown.test.ts.
+  Marcas extras no .md: ==destaque==, [[links]], <!-- alinhar: … -->, <!-- imagem: … -->.
 - Novo comando Rust: registrar em lib.rs, expor em desktop.ts, equivalente em browser.ts.
 - Dados vindos de arquivo são saneados (sanitize*); HTML de prévia em iframe sandbox.
 - Ao mudar comportamento, atualizar docs/arquitetura.md, docs/formato-do-projeto.md e
@@ -112,6 +114,13 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
   inicial, menu "Livros" (títulos) e "Escolher/Trocar cofre" (desktop): o cofre é uma
   pasta-biblioteca e o menu lista os projetos dentro dela (comando Rust library_list,
   preferência talia.library).
+- Imagens no livro (PR #28, recuperado do branch friendly-carson): barra da imagem ao passar
+  o mouse (25/50/75/100%, Página, ⇤ ↔ ⇥, Legenda) e alça de redimensionar. No .md vira
+  "<!-- imagem: 60% direita -->" (ou "página inteira") na linha de cima e a legenda no
+  título: ![nome](anexos/arq.png "Legenda"). Código em markdown/imageMark.ts e
+  editor/attachments.ts; vale no miolo/PDF (página sem margens), EPUB, Word e na
+  verificação para gráfica (DPI no tamanho escolhido). Testado no editor; falta conferir
+  a saída no PDF/EPUB/Word no app desktop.
 - Últimas entregas: Enredo (mapa mental com grupos, tipos, imagens, menu radial);
   mapa-múndi com fundo nítido em cache, Web Workers, globo editável, rótulos por zoom;
   interface reorganizada em src/ui/<área>/ (common, home, workspace, world, map, book,
