@@ -110,7 +110,14 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
 
 8. ESTADO ATUAL (dezembro de 2026)
 ----------------------------------
-- Mais recente: no Mundo, renomear/excluir qualquer nota pelo cartão ou pela ficha; na tela
+- Mais recente (mapa-múndi): grade dobrada para 720×360 (meio grau por célula, constante CPD = 2
+  em world/worldgen.ts); distâncias em km e tamanho dos continentes iguais, com o dobro de
+  detalhe; mapas antigos 360×180 são reamostrados ao abrir. Placas tectônicas
+  (world/tectonics.ts): serras costeiras na frente das placas continentais, cordilheiras onde
+  continentes se chocam, arcos de ilhas entre placas oceânicas. Costa mais recortada (domain warp
+  fino + ruído só na faixa da costa). Rios traçados rio acima até perto da nascente (mainUp).
+  Geração ficou mais lenta (~3 s gerar, ~0,8 s derivar; roda em Web Worker).
+- Antes disso: no Mundo, renomear/excluir qualquer nota pelo cartão ou pela ficha; na tela
   inicial, menu "Livros" (títulos) e "Escolher/Trocar cofre" (desktop): o cofre é uma
   pasta-biblioteca e o menu lista os projetos dentro dela (comando Rust library_list,
   preferência talia.library).

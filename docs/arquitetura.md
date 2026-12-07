@@ -529,10 +529,10 @@ direções e bustrofédon).
   3D contra `SUN`; árvores (copa, pinheiro, palmeira) e morros no horizonte seguem o estilo.
   `world/heraldry.ts` gera brasão/bandeira de `fields.brasao`, desenhados por `ui/world/EmblemArt.tsx`.
 - Mapa-múndi (`ui/map/WorldMapView.tsx`, view `"map"`): `world/worldgen.ts` gera e deriva o mundo numa
-  grade de 360×180 células (o planeta inteiro, equirretangular, 1° por célula; a longitude dá a volta: vizinhos usam `wrapCol`, distâncias `dCol`, o relevo usa ruído 3D (Perlin) amostrado sobre a esfera e distância pelo arco até os centros dos continentes — sem emenda e sem distorção nos polos —, os caminhos medem passos com `stepLen` (largura da célula × cos(latitude)), e o oceano é o maior corpo d'água). Gravado: alturas (base64), cidades e estados em `.talia/mapa-mundi.json`
+  grade de 720×360 células (o planeta inteiro, equirretangular, meio grau por célula — `CPD` = 2 células por grau; limiares em células e níveis de zoom são escalados por `CPD`, então distâncias em km e tamanhos de continente não dependem da resolução; mapas antigos de 360×180 são reamostrados ao abrir; a longitude dá a volta: vizinhos usam `wrapCol`, distâncias `dCol`, o relevo usa ruído 3D (Perlin) amostrado sobre a esfera e distância pelo arco até os centros dos continentes — sem emenda e sem distorção nos polos —, os caminhos medem passos com `stepLen` (largura da célula × cos(latitude)), e o oceano é o maior corpo d'água). Gravado: alturas (base64), cidades e estados em `.talia/mapa-mundi.json`
   (`state/worldMap.ts`, via `serial()` com espera de 600 ms e `registerFlush`; `load` não relê o
   disco se o projeto já está carregado, para não perder edições pendentes). Derivado em
-  `deriveWorld` (~100 ms): distância à costa (BFS), temperatura e umidade (ruído fractal +
+  `deriveWorld` (~0,5–0,8 s, num Web Worker): distância à costa (BFS), temperatura e umidade (ruído fractal +
   latitude/altitude/costa), priority-flood para tirar depressões, vazão e rios, biomas
   (Whittaker simplificado), estados por Dijkstra multi-fonte a partir das capitais (custo por
   bioma, subida e rios) e estradas pelos predecessores desse Dijkstra (cidade → capital e entre
@@ -729,6 +729,18 @@ direções e bustrofédon).
   tem nome; `bridges` guarda posição e direção das pontes. `cellsPath` suaviza os traçados
   (Chaikin). O relevo é girado para a borda de 180° cair no meridiano com menos terra, e a faixa da
   borda e as latitudes acima de ~58° viram mar no fim da geração.
+- Relevo e placas (`generateHeights` + `world/tectonics.ts`): continentes são pedaços (círculos
+  sobre a esfera) deformados por duas camadas de domain warping (larga e fina) e ruído de até
+  ~2°. `makePlates` sorteia placas (Voronoi com pesos na esfera): uma continental por continente
+  (as grandes às vezes partidas em duas) e oceânicas encostadas nelas e no mar aberto, cada uma
+  girando num eixo próprio. `plateUplift` dá a elevação na fronteira pela convergência: choque de
+  continentes = cordilheira larga; oceano × oceano = arco de ilhas (e fossa); afastamento = rifte
+  ou dorsal. Serras costeiras: numa segunda passada, a costa que é a frente de uma placa
+  continental (`leadingEdge`: a placa avança para o mar) ganha uma serra a ~3,5° do mar (distância
+  à costa por BFS, suavizada por `blur`), com cristas de ruído multifractal. Por fim, um ruído
+  fino só na faixa da costa (dos dois lados) abre baías e estica cabos.
+- Rios: começam onde a vazão passa de `riverMin`, mas o traçado continua rio acima pelo afluente
+  principal (`mainUp`) até 30% de `riverMin`; a largura acompanha a vazão (fino perto da nascente).
 - Globo: `ui/map/GlobeView.tsx` usa WebGL (shader de esfera ortográfica sobre a textura do mapa plano,
   luz, atmosfera e estrelas na GPU; nomes e cidades numa camada 2D por cima; giro em refs, um
   desenho por quadro). Sem WebGL, cai em `ui/map/GlobeCpu.tsx`, onde a tabela por pixel (linha da textura, longitude sem giro, luz, borda) fica em cache e só é
