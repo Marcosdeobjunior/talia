@@ -66,9 +66,9 @@ export const setBakeTexture = (v: number) => {
 };
 
 /** Pixels por célula na imagem de fundo. */
-export const PX = 4;
+export const PX = 2;
 /** Pixels por célula do planeta inteiro em alta resolução (o fundo nítido). */
-export const PX_HI = 16;
+export const PX_HI = 8;
 
 const hex = (h: string): [number, number, number] => [
   parseInt(h.slice(1, 3), 16),

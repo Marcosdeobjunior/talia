@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, deriveWorld, generateWorld } from "./worldgen";
+import { describe, expect, it, vi } from "vitest";
+import { CPD, DEFAULT_OPTIONS, deriveWorld, generateWorld } from "./worldgen";
 import { bakePixels, polarCell } from "./worldRender";
+
+// Gerar um planeta inteiro (720 × 360 células) leva alguns segundos.
+vi.setConfig({ testTimeout: 60000 });
 
 describe("bakePixels em faixas", () => {
   it("as faixas juntas dão a mesma imagem do trecho inteiro", () => {
@@ -39,12 +42,12 @@ describe("disco polar", () => {
     const cell = polarCell({ pole: 1, rad: (10 * Math.PI) / 180, n: 100 });
     const [, yc] = cell(49.5, 49.5);
     expect(yc).toBeCloseTo(0, 3);
-    // Borda direita (u = 1): 10° do polo norte, longitude 0 (x = 180).
+    // Borda direita (u = 1): 10° do polo norte, longitude 0 (x = 180°).
     const [xe, ye] = cell(99.5, 49.5);
-    expect(ye).toBeCloseTo(10, 1);
-    expect(xe).toBeCloseTo(180, 1);
+    expect(ye).toBeCloseTo(10 * CPD, 1);
+    expect(xe).toBeCloseTo(180 * CPD, 1);
     const south = polarCell({ pole: -1, rad: (10 * Math.PI) / 180, n: 100 });
-    expect(south(99.5, 49.5)[1]).toBeCloseTo(170, 1);
+    expect(south(99.5, 49.5)[1]).toBeCloseTo(170 * CPD, 1);
   });
   it("as faixas do disco juntas dão a imagem inteira", () => {
     const map = generateWorld({ ...DEFAULT_OPTIONS, seed: 5 });

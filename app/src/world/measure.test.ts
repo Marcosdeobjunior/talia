@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { COLS, ROWS } from "./worldgen";
+import { COLS, CPD, ROWS } from "./worldgen";
 import { areaKm2, distanceKm, pathKm, travelTime } from "./measure";
 
-const K = 111.32;
+/** km por célula no equador (a grade tem CPD células por grau). */
+const K = 111.32 / CPD;
 const pt = (lat: number, lon: number): [number, number] => [
   ((lon + 180) / 360) * COLS,
   ((90 - lat) / 180) * ROWS,

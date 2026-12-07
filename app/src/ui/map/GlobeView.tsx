@@ -8,7 +8,7 @@ import {
   type PointerEvent,
   type WheelEvent,
 } from "react";
-import { COLS, ROWS, SEA } from "../../world/worldgen";
+import { COLS, CPD, ROWS, SEA } from "../../world/worldgen";
 import { polarCell, PX_HI } from "../../world/worldRender";
 import { drawWorld } from "./worldDraw";
 import { textOnPath } from "./mapText";
@@ -27,7 +27,7 @@ import { FEATURE_KINDS } from "../../world/geography";
  * ao arrastar). Sem WebGL, cai na versão em canvas 2D (`GlobeCpu`).
  */
 
-const TEX = 6; // pixels de textura por célula
+const TEX = 6 / CPD; // pixels de textura por célula (3 por grau… 6 por grau)
 
 /** Nome desenhado no globo (para clicar nele e trocar). */
 interface LabelHit {
@@ -435,8 +435,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
 
   // Relevo e luzes (2 px por grau): r = altura, g = terra, b = luzes das cidades.
   const reliefTex = useMemo(() => {
-    const W = COLS * 2;
-    const H = ROWS * 2;
+    // Texels por célula: 2 por grau, qualquer que seja a grade (o shader usa 1/720).
+    const RT = 2 / CPD;
+    const W = Math.round(COLS * RT);
+    const H = Math.round(ROWS * RT);
     const lights = document.createElement("canvas");
     lights.width = W;
     lights.height = H;
@@ -449,8 +451,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       const r = Math.min(9, 1.2 + Math.sqrt(pop) / 70);
       const a = Math.min(1, 0.35 + Math.sqrt(pop) / 400);
       for (const dx of [0, -W, W]) {
-        const x = b.x * 2 + dx;
-        const y = b.y * 2;
+        const x = b.x * RT + dx;
+        const y = b.y * RT;
         const g = lc.createRadialGradient(x, y, 0, x, y, r);
         g.addColorStop(0, `rgba(255,255,255,${a})`);
         g.addColorStop(1, "rgba(255,255,255,0)");
@@ -468,8 +470,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         // Altura interpolada entre as células (relevo sem degraus).
-        const fx = (x + 0.5) / 2 - 0.5;
-        const fy = Math.max(0, Math.min(ROWS - 1.001, (y + 0.5) / 2 - 0.5));
+        const fx = (x + 0.5) / RT - 0.5;
+        const fy = Math.max(0, Math.min(ROWS - 1.001, (y + 0.5) / RT - 0.5));
         const x0 = ((Math.floor(fx) % COLS) + COLS) % COLS;
         const x1 = (x0 + 1) % COLS;
         const y0 = Math.floor(fy);

@@ -1,5 +1,6 @@
 import {
   COLS,
+  CPD,
   ROWS,
   type Burg,
   type Era,
@@ -250,7 +251,7 @@ function scaleBar(
  * 30°, 15° ou 5° conforme o zoom).
  */
 function latLonGrid(ctx: CanvasRenderingContext2D, view: View, size: { w: number; h: number }) {
-  const pxPerDeg = view.s; // 1 célula = 1°
+  const pxPerDeg = view.s * CPD;
   const step = pxPerDeg > 40 ? 5 : pxPerDeg > 12 ? 10 : pxPerDeg > 5 ? 15 : 30;
   ctx.save();
   ctx.strokeStyle = "rgba(255,255,255,0.13)";
@@ -411,6 +412,8 @@ function drawCopy(
   placed: [number, number, number, number][],
 ) {
   const { map, vectors, view, size, layers } = o;
+  /** Pixels por grau: os limiares de zoom foram afinados com 1 célula = 1°. */
+  const sd = view.s * CPD;
   ctx.save();
   ctx.translate(view.x, view.y);
   ctx.scale(view.s, view.s);
@@ -443,13 +446,13 @@ function drawCopy(
     ctx.lineWidth = px * 0.8;
     ctx.stroke(vectors.isobaths);
   }
-  if ((o.style === "biomas" || o.style === "relevo") && vectors.peaks && view.s >= 2.6) {
+  if ((o.style === "biomas" || o.style === "relevo") && vectors.peaks && sd >= 2.6) {
     // Pictogramas de montanha: face clara para a luz (noroeste) e face na sombra.
     const x0 = -view.x / view.s - 1;
     const x1 = (size.w - view.x) / view.s + 1;
     const y0 = -view.y / view.s - 1;
     const y1 = (size.h - view.y) / view.s + 1;
-    const k = Math.min(1.25, Math.max(0.8, Math.sqrt(view.s / 5)));
+    const k = Math.min(1.25, Math.max(0.8, Math.sqrt(sd / 5)));
     ctx.lineJoin = "round";
     for (const pk of vectors.peaks) {
       if (pk.x < x0 || pk.x > x1 || pk.y < y0 || pk.y > y1) continue;
@@ -495,7 +498,7 @@ function drawCopy(
     // meio dos rios grandes. Engrossa rio abaixo; ponta reta na foz (termina na
     // margem, sem avançar sobre o mar ou o lago) e emendas redondas.
     ctx.lineJoin = "round";
-    const zoom = Math.min(2.4, Math.sqrt(view.s / 3));
+    const zoom = Math.min(2.4, Math.sqrt(sd / 3));
     const water = sat ? "#2f73a3" : T.river;
     const bank = sat ? "rgba(18,40,28,0.45)" : "rgba(30,60,90,0.28)";
     const shine = sat ? "rgba(170,215,240,0.55)" : "rgba(220,240,255,0.55)";
@@ -556,7 +559,7 @@ function drawCopy(
       }
     }
     // Pontes: um tabuleiro claro com guarda-corpos escuros, atravessando o rio.
-    if (view.s > 2.2) {
+    if (sd > 2.2) {
       for (const b of vectors.bridges) {
         const len = b.type === "principal" ? 1.5 : 1.1;
         const wid = (b.type === "principal" ? 3.6 : 2.4) * px;
@@ -674,7 +677,7 @@ function drawCopy(
   // Retângulos já ocupados por texto (nomes de reinos primeiro, depois cidades).
   const free = (x: number, y: number, w: number, h: number) =>
     placed.every(([a, b, c, d]) => x > c || x + w < a || y > d || y + h < b);
-  if (layers.rotulos && layers.estradas && view.s > 4 && L3) {
+  if (layers.rotulos && layers.estradas && sd > 4 && L3) {
     // Nome das rodovias geradas, no meio delas, quando o mapa está bem aproximado.
     for (const r of vectors.namedRoads) {
       if (r.type !== "principal" || r.points.length < 12) continue;
@@ -722,7 +725,7 @@ function drawCopy(
   if (layers.marcadores && o.society && L2) {
     // Marcadores: disco na cor da categoria com o ícone em traço branco, de
     // tamanho fixo na tela (de longe, menores). Ícone próprio do autor: emoji.
-    const r = view.s > 6 ? 9 : view.s > 4 ? 7.5 : 6;
+    const r = sd > 6 ? 9 : sd > 4 ? 7.5 : 6;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const m of o.society.markers) {
@@ -739,7 +742,7 @@ function drawCopy(
       placed.push([sx - r, sy - r, sx + r, sy + r]);
     }
     for (const m of o.society.markers) {
-      if (!layers.rotulos || view.s < 9) break;
+      if (!layers.rotulos || sd < 9) break;
       const [sx, sy] = toS(m.x, m.y);
       if (sx < -20 || sy < -20 || sx > size.w + 20 || sy > size.h + 20) continue;
       ctx.font = `italic 500 10.5px ${T.font}`;
@@ -759,7 +762,7 @@ function drawCopy(
       }
     }
   }
-  if (layers.rotulos && layers.provincias && o.provinceVectors && view.s > 4.5 && L2) {
+  if (layers.rotulos && layers.provincias && o.provinceVectors && sd > 4.5 && L2) {
     // Nome das províncias (pequeno, em itálico), onde couber.
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -840,7 +843,7 @@ function drawCopy(
         straight(Math.max(10, fs * 0.72), true);
     }
   }
-  if (layers.rotulos && layers.rios && o.society && view.s > 3.2 && L2) {
+  if (layers.rotulos && layers.rios && o.society && sd > 3.2 && L2) {
     // Nomes dos rios principais, ao longo do curso (o trecho do meio).
     for (const [k, name] of o.society.geography.riverNames) {
       const r = vectors.rivers[k];
@@ -851,7 +854,7 @@ function drawCopy(
       const onScreen = pts.some(([x, y]) => x > 0 && y > 0 && x < size.w && y < size.h);
       if (!onScreen) continue;
       textOnPath(ctx, name, pts, {
-        font: `italic 600 ${view.s > 9 ? 11.5 : 10}px ${T.font}`,
+        font: `italic 600 ${sd > 9 ? 11.5 : 10}px ${T.font}`,
         fill: o.style === "satelite" ? "#cfe6ff" : T.lake,
         halo: o.style === "satelite" ? "rgba(8,20,32,0.75)" : T.halo,
         spacing: 0.6,
@@ -881,8 +884,7 @@ function drawCopy(
       // Menos nomes de uma vez: os detalhes do litoral só bem de perto; ilhas e
       // penínsulas a meia distância; serras, desertos e golfos sempre que couberem.
       const medium = f.kind === "peninsula" || f.kind === "ilha" || f.kind === "planalto";
-      if (small ? view.s < 8 || span < 12 : medium ? view.s < 4.5 || span < 30 : span < 30)
-        continue;
+      if (small ? sd < 8 || span < 12 : medium ? sd < 4.5 || span < 30 : span < 30) continue;
       if (!L1 || (!L2 && (small || medium)) || (!L3 && small)) continue;
       const water = FEATURE_KINDS[f.kind].water;
       const big =
@@ -952,7 +954,7 @@ function drawCopy(
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      if (meta?.port && view.s > 2.4) anchor(ctx, sx - r - 6, sy + 3);
+      if (meta?.port && sd > 2.4) anchor(ctx, sx - r - 6, sy + 3);
       if (sel) {
         ctx.beginPath();
         ctx.arc(sx, sy, r + 7, 0, Math.PI * 2);
@@ -961,7 +963,7 @@ function drawCopy(
         ctx.stroke();
       }
       const big = (meta?.population ?? 0) >= 5000;
-      if (layers.rotulos && (cap || sel || (L3 && view.s > 3.2) || (big && L2 && view.s > 2.2))) {
+      if (layers.rotulos && (cap || sel || (L3 && sd > 3.2) || (big && L2 && sd > 2.2))) {
         ctx.font = `${cap ? "700 13px" : big ? "600 12px" : "500 11.5px"} ${T.font}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";

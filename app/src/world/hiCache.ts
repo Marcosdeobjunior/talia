@@ -9,9 +9,10 @@ import type { VaultFs } from "../platform/types";
 import { CACHE_DIR } from "../vault/paths";
 import type { BakeInput } from "./bakeAsync";
 import { PX_HI } from "./worldRender";
+import { COLS } from "./worldgen";
 
 /** Muda quando o desenho do fundo muda (invalida as imagens guardadas). */
-const VERSION = 1;
+const VERSION = 2;
 
 const fileOf = (mode: string) => `${CACHE_DIR}/mapa-nitido-${mode}`;
 
@@ -88,7 +89,7 @@ export async function loadHi(fs: VaultFs, i: BakeInput, key: string) {
     c.height = img.height;
     c.getContext("2d")!.drawImage(img, 0, 0);
     img.close();
-    return c.width === 360 * PX_HI ? c : null;
+    return c.width === COLS * PX_HI ? c : null;
   } catch {
     return null;
   }

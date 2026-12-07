@@ -1,5 +1,5 @@
 import { hashSeed, rng } from "./geom";
-import { cellOf, COLS, dCol, ROWS, SEA, type Burg, type Derived } from "./worldgen";
+import { cellOf, COLS, CPD, dCol, ROWS, SEA, type Burg, type Derived } from "./worldgen";
 import {
   parseMapOptions,
   type ArchStyle,
@@ -104,12 +104,12 @@ export function settlementInfo(
   const c = cellOf(burg.x, burg.y);
   const seed = hashSeed(burg.id);
   // Porto só à beira do oceano (rio e lago não fazem porto).
-  const coastal = d.oceanDist[c]! <= 2;
-  const lake = !coastal && d.coastDist[c]! <= 2;
+  const coastal = d.oceanDist[c]! <= 2 * CPD;
+  const lake = !coastal && d.coastDist[c]! <= 2 * CPD;
   const x = c % COLS;
   let river = false;
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
+  for (let dy = -CPD; dy <= CPD; dy++)
+    for (let dx = -CPD; dx <= CPD; dx++) {
       const j = c + dy * COLS + dx;
       if (x + dx < 0 || x + dx >= COLS || j < 0 || j >= d.flux.length) continue;
       if (d.land[j] && d.flux[j]! >= d.riverMin) river = true;
@@ -254,7 +254,8 @@ const HABITAT = [0, 0.05, 0.03, 0.5, 0.9, 0.7, 0.8, 0.5, 0.6, 0.15, 0.03, 0, 0.2
 export function cellPopulation(d: Derived, i: number): number {
   if (!d.land[i]) return 0;
   const y = Math.floor(i / COLS);
-  const area = Math.cos(((y + 0.5) / ROWS - 0.5) * Math.PI);
+  // Área da célula (encolhe com a latitude e com a resolução da grade).
+  const area = Math.cos(((y + 0.5) / ROWS - 0.5) * Math.PI) / (CPD * CPD);
   const b = d.biome[i]!;
   return area * (b === 14 ? URBAN_DENSITY[d.era] : RURAL_DENSITY[d.era] * (HABITAT[b] ?? 0.3));
 }
@@ -285,8 +286,9 @@ export function localGeo(burg: Burg, d: Derived): VillageGeo {
   // Água por perto (mar ou lago): direção média das células de água num raio de 3.
   let wx = 0;
   let wy = 0;
-  for (let dy = -3; dy <= 3; dy++)
-    for (let dx = -3; dx <= 3; dx++) {
+  const R = 3 * CPD;
+  for (let dy = -R; dy <= R; dy++)
+    for (let dx = -R; dx <= R; dx++) {
       const y = cy + dy;
       if (y < 0 || y >= ROWS || (!dx && !dy)) continue;
       const j = y * COLS + ((cx + dx + COLS) % COLS);
@@ -299,8 +301,8 @@ export function localGeo(burg: Burg, d: Derived): VillageGeo {
   // Rio: a célula de rio mais perto e para onde ela escorre.
   let river: number | null = null;
   let bestR = Infinity;
-  for (let dy = -1; dy <= 1; dy++)
-    for (let dx = -1; dx <= 1; dx++) {
+  for (let dy = -CPD; dy <= CPD; dy++)
+    for (let dx = -CPD; dx <= CPD; dx++) {
       const y = cy + dy;
       if (y < 0 || y >= ROWS) continue;
       const j = y * COLS + ((cx + dx + COLS) % COLS);

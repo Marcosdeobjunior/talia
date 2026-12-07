@@ -12,7 +12,7 @@ import {
   project,
   type Projection,
 } from "../../world/projections";
-import { COLS, ROWS } from "../../world/worldgen";
+import { COLS, CPD, ROWS } from "../../world/worldgen";
 
 const RAD = Math.PI / 180;
 
@@ -220,9 +220,10 @@ export function AtlasView(p: {
         h: Math.min(ROWS, y1 + 1) - Math.max(0, y0 - 1),
       };
       // Pixels de tela por célula no equador da vista.
-      let res = Math.min(64, Math.ceil(unit * dpr * RAD * 1.1));
-      while (res > 6 && region.w * region.h * res * res > 8e6) res--;
-      if (res <= 6) return;
+      const min = Math.ceil(6 / CPD);
+      let res = Math.min(64, Math.ceil((unit * dpr * RAD * 1.1) / CPD));
+      while (res > min && region.w * region.h * res * res > 8e6) res--;
+      if (res <= min) return;
       const src = p.renderDetail!(res, region);
       const SW = src.width;
       const SH = src.height;
