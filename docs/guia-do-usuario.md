@@ -226,6 +226,10 @@ com a imagem da ficha (ou o ícone do tipo, sem imagem) e o nome.
 - **Nova nota:** o botão de cada aba (**Novo personagem**, **Novo lugar**, **Nova ideia**, **Novo
   calendário**, **Novo idioma**, **Nova organização**) cria a nota e abre a ficha. Cada tipo fica
   numa subpasta de `notas/` (`calendarios/`, `idiomas/`, `organizacoes/`…).
+- **Renomear e excluir:** ao passar o mouse num cartão aparecem o lápis (**Renomear**: digite o
+  nome novo e tecle Enter; Esc cancela) e a lixeira (**Excluir**, com confirmação). Os mesmos botões
+  ficam embaixo do nome, na ficha. Renomear troca também os `[[links]]` para a nota; excluir manda a
+  nota (ficha e anotações) para a Lixeira, de onde dá para restaurar.
 - **Ficha:** clique no cartão para abrir a página própria da nota, com:
   - as **imagens** (retratos do personagem, fotos do lugar): clique no quadro para escolher (pode
     marcar várias de uma vez; com imagens já na ficha, o clique adiciona mais), ou arraste uma ou
@@ -322,7 +326,7 @@ depois, em cinco passos (a lista à esquerda mostra o resumo e marca os prontos;
    As palavras que faltam aparecem listadas; **Criar essas palavras** acrescenta todas ao
    dicionário. É um rascunho para ajustar, não um tradutor perfeito.
 
-**Outro modelo** recomeça o idioma do zero. **Excluir idioma** (no topo da página, ou a lixeira que aparece no cartão ao passar o mouse na aba Idiomas) manda o idioma para a Lixeira, de onde dá para restaurá-lo com tudo. O idioma fica em `.talia/idiomas/` e vai junto na
+**Outro modelo** recomeça o idioma do zero. **Excluir idioma** (no topo da página, ou a lixeira do cartão) manda o idioma para a Lixeira, de onde dá para restaurá-lo com tudo. O idioma fica em `.talia/idiomas/` e vai junto na
 sincronização.
 
 #### Calendários: linha do tempo e calendários do mundo

@@ -7509,6 +7509,15 @@ div.row-title {
   margin: 0;
   font: 600 34px/1.15 var(--font-text);
 }
+.profile-info .profile-title-edit {
+  width: 100%;
+  font: 600 34px/1.15 var(--font-text);
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .profile-stats {
   display: flex;
   gap: 16px;
@@ -12217,26 +12226,34 @@ tr:hover .lx-actions .icon-btn,
   font: 600 28px/1.15 var(--font-brand);
 }
 /* Excluir idioma */
-.world-cards li:has(.world-card-delete),
-.world-cards li:has(.world-card-confirm) {
+.world-cards li {
   position: relative;
 }
-.world-card-delete {
+.world-card-actions {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: var(--panel);
+  display: flex;
+  gap: 4px;
   opacity: 0;
   transition: opacity 0.12s;
 }
-.world-cards li:hover .world-card-delete,
-.world-card-delete:focus-visible {
+.world-card-actions .icon-btn {
+  background: var(--panel);
+}
+.world-cards li:hover .world-card-actions,
+.world-card-actions:focus-within {
   opacity: 1;
 }
 @media (hover: none) {
-  .world-card-delete {
+  .world-card-actions {
     opacity: 1;
   }
+}
+.world-card.editing .inline-edit {
+  width: 100%;
+  text-align: center;
+  font: 600 16px/1.3 var(--font-text);
 }
 .world-card-confirm {
   position: absolute;

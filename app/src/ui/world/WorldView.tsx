@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { useApp, type Session } from "../../state/store";
-import { addNote, removeNote } from "../../manuscript/tree";
+import { renameDocAndLinks, useApp, type Session } from "../../state/store";
+import { addNote, removeNote, renameNote } from "../../manuscript/tree";
+import { InlineEdit } from "../common/InlineEdit";
 import { ConfirmRow } from "../workspace/ManuscriptTree";
 import { NOTE_KINDS, type NoteKind } from "../../manuscript/types";
 import { buildGraph } from "../../links/links";
@@ -109,8 +110,10 @@ export function WorldView({ session }: { session: Session }) {
   // Saindo do Mundo, a próxima visita começa pela lista.
   useEffect(() => () => setOpenId(null), [setOpenId]);
 
-  /** Idioma com a confirmação de exclusão aberta no cartão. */
+  /** Nota com a confirmação de exclusão aberta no cartão. */
   const [deleting, setDeleting] = useState<string | null>(null);
+  /** Nota com o nome em edição no cartão. */
+  const [renaming, setRenaming] = useState<string | null>(null);
 
   const create = (kind: NoteKind) => {
     let id: string | null = null;
@@ -255,43 +258,78 @@ export function WorldView({ session }: { session: Session }) {
                   return (
                     <li key={n.id}>
                       {/* Cartão: só a imagem e o nome; o resto está na ficha. */}
-                      <button
-                        type="button"
-                        className="world-card"
-                        title={`Abrir a ficha de ${n.title}`}
-                        onClick={() => setOpenId(n.id)}
-                      >
-                        {n.kind === "lugares" || n.kind === "organizacoes" ? (
-                          <PlaceCardImage note={n} attachments={session.attachments} />
-                        ) : (
-                          <CardImage src={n.image} icon={KIND_ICON[n.kind]} />
-                        )}
-                        <b>{n.title}</b>
-                      </button>
-                      {n.kind === "idiomas" &&
-                        (deleting === n.id ? (
-                          <div className="world-card-confirm">
-                            <ConfirmRow
-                              text={`Excluir “${n.title}”?`}
-                              detail="Vai para a Lixeira com o idioma inteiro. Dá para restaurar."
-                              onYes={() => {
-                                setDeleting(null);
-                                void change((p) => removeNote(p, n.id));
-                              }}
-                              onNo={() => setDeleting(null)}
-                            />
+                      {renaming === n.id ? (
+                        <div className="world-card editing">
+                          {n.kind === "lugares" || n.kind === "organizacoes" ? (
+                            <PlaceCardImage note={n} attachments={session.attachments} />
+                          ) : (
+                            <CardImage src={n.image} icon={KIND_ICON[n.kind]} />
+                          )}
+                          <InlineEdit
+                            value={n.title}
+                            label={`Novo nome de ${n.title}`}
+                            onCommit={(t) => {
+                              setRenaming(null);
+                              void renameDocAndLinks((p) => renameNote(p, n.id, t), n.id);
+                            }}
+                            onCancel={() => setRenaming(null)}
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="world-card"
+                          title={`Abrir a ficha de ${n.title}`}
+                          onClick={() => setOpenId(n.id)}
+                        >
+                          {n.kind === "lugares" || n.kind === "organizacoes" ? (
+                            <PlaceCardImage note={n} attachments={session.attachments} />
+                          ) : (
+                            <CardImage src={n.image} icon={KIND_ICON[n.kind]} />
+                          )}
+                          <b>{n.title}</b>
+                        </button>
+                      )}
+                      {deleting === n.id ? (
+                        <div className="world-card-confirm">
+                          <ConfirmRow
+                            text={`Excluir “${n.title}”?`}
+                            detail={
+                              n.kind === "idiomas"
+                                ? "Vai para a Lixeira com o idioma inteiro. Dá para restaurar."
+                                : "Vai para a Lixeira, com a ficha e as anotações. Dá para restaurar."
+                            }
+                            onYes={() => {
+                              setDeleting(null);
+                              void change((p) => removeNote(p, n.id));
+                            }}
+                            onNo={() => setDeleting(null)}
+                          />
+                        </div>
+                      ) : (
+                        renaming !== n.id && (
+                          <div className="world-card-actions">
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title={`Renomear ${n.title}`}
+                              aria-label={`Renomear ${n.title}`}
+                              onClick={() => setRenaming(n.id)}
+                            >
+                              <Icon name="edit" size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title={`Excluir ${n.title}`}
+                              aria-label={`Excluir ${n.title}`}
+                              onClick={() => setDeleting(n.id)}
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="icon-btn world-card-delete"
-                            title={`Excluir ${n.title}`}
-                            aria-label={`Excluir ${n.title}`}
-                            onClick={() => setDeleting(n.id)}
-                          >
-                            <Icon name="trash" size={15} />
-                          </button>
-                        ))}
+                        )
+                      )}
                     </li>
                   );
                 })}
