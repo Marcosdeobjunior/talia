@@ -1,0 +1,122 @@
+CONTEXTO DO PROJETO TÁLIA — leia isto primeiro ao retomar o trabalho
+=====================================================================
+(Atualizado em 2026-12-07. Cole este arquivo numa conversa nova com a IA para dar contexto.
+Ao terminar uma mudança grande, atualize a seção "ESTADO ATUAL" e a data acima.)
+
+1. O QUE É
+----------
+Tália: app desktop para escritores de livros (romance, fantasia, ficção científica).
+- Tauri 2 (Rust) + React 19 + TypeScript + Vite; estado com zustand; editor TipTap + Yjs.
+- Cada projeto é uma PASTA local (o "vault") com os textos em Markdown legível.
+- Sincronização OPCIONAL com o Google Drive do próprio usuário (escopo drive.file).
+- Modelo de negócio: venda única via Microsoft Store / Mac App Store. Sem servidor próprio.
+- Tudo (interface, docs) em português do Brasil. Mensagens de commit em inglês.
+- Repositório: github.com/Marcosdeobjunior/projetc
+
+2. ONDE ESTÁ CADA COISA
+-----------------------
+  CLAUDE.md                    Regras para a IA (comandos, arquitetura essencial). LEIA.
+  CONTEXTO.txt                 Este arquivo.
+  README.md                    Visão geral do repositório.
+  app/                         O aplicativo (todos os comandos rodam aqui dentro).
+    src/                       Código TypeScript/React.
+    src-tauri/                 Parte em Rust (arquivos, login Google, download de imagem).
+    public/music/              Músicas embutidas (geradas por scripts/music/render.py).
+    scripts/setup-windows.ps1  Instala tudo que precisa no Windows.
+  site/index.html              Landing page estática (sem build).
+  docs/README.md               Índice da documentação.
+  docs/arquitetura.md          MAPA DETALHADO DO CÓDIGO (módulo por módulo, sync, segurança,
+                               limitações conhecidas). Principal referência técnica.
+  docs/formato-do-projeto.md   Cada arquivo da pasta do projeto, campo por campo.
+  docs/guia-do-usuario.md      Manual de todas as funções visíveis.
+  docs/paletas/                Imagens das paletas de cor.
+  .github/workflows/app.yml    CI: typecheck → lint → prettier → test → build → cargo
+                               fmt/clippy/test → instalador do Windows.
+
+3. FUNÇÕES DO APP (resumo)
+--------------------------
+- Início: estante de projetos (capas 3D), pastas, projetos no Drive, fundo personalizável.
+- Manuscrito: capítulos e cenas; editor com negrito/itálico/destaque/alinhamento, anexos,
+  [[links]] estilo Obsidian, menções automáticas a notas, comentários ancorados no texto,
+  aparência do texto ajustável, contagem de palavras.
+- Mundo: notas com fichas (personagens, lugares, organizações, ideias), dicas da ficha de
+  personagem, brasões/bandeiras, mapa local de povoados, calendários do mundo, linha do
+  tempo com avisos de continuidade, idiomas inventados (fonologia, dicionário, escrita
+  com símbolos gerados, tradutor rascunho), metas/calendário de escrita.
+- Mapa-múndi procedural: relevo editável por pincel, clima, rios, biomas, estados, cidades,
+  províncias, religiões, economia, globo 3D, projeções de atlas; estados/cidades viram notas.
+- Enredo: quadro de mapa mental com cartões, ligações, grupos, tipos e imagens.
+- Elo (grafo de conexões), minimapa, busca sem acento, histórico de versões, lixeira
+  (nada é apagado de verdade), música ambiente embutida.
+- Exportar: Word, PDF, EPUB, Markdown, texto. Diagramação: capa, quarta capa, lombada,
+  orelhas, miolo, modelos, verificação para gráfica, ISBN/código de barras.
+- Sync com Google Drive: três vias por MD5, mescla de textos via Yjs.
+
+4. REGRAS DE ARQUITETURA QUE NÃO PODEM SER QUEBRADAS
+----------------------------------------------------
+- Arquivos SÓ via a interface VaultFs (src/platform/types.ts). desktop.ts = Tauri,
+  browser.ts = IndexedDB/memória. A interface nunca toca em arquivo direto.
+- TODA escrita passa por serial() (src/state/writes.ts), a fila única de gravação.
+- Testes de domínio rodam sobre KeyValueFs + MemoryStore (sem Tauri).
+- O .md é a fonte da verdade do usuário; .talia/ydoc/<id>.yjs é o estado do editor.
+- Ordem de capítulos/cenas fica em .talia/project.json (reordenar não renomeia arquivo).
+- Excluir = mover para .talia/lixeira/. Nunca apagar dados do usuário.
+- Schema do editor (editor/extensions.ts) e conversor Markdown (markdown/parse.ts,
+  serialize.ts) andam juntos; ida e volta testada em markdown.test.ts.
+- Novo comando Rust: registrar em lib.rs, expor em desktop.ts, equivalente em browser.ts.
+- Dados vindos de arquivo são saneados (sanitize*); HTML de prévia em iframe sandbox.
+- Ao mudar comportamento, atualizar docs/arquitetura.md, docs/formato-do-projeto.md e
+  docs/guia-do-usuario.md.
+
+5. ARQUIVOS DA PASTA DO PROJETO (vault)
+---------------------------------------
+  LEIA-ME.md, manuscrito/<capitulo>/<cena>.md, notas/<tipo>/<nota>.md, anexos/
+  .talia/project.json         título, ordem, notas e campos das fichas
+  .talia/ydoc/<id>.yjs        estado Yjs de cada texto
+  .talia/comentarios/<id>.json
+  .talia/enredo.json          quadro do Enredo
+  .talia/linha-do-tempo.json  datas, eventos, calendários
+  .talia/idiomas/<id>.json    idiomas inventados
+  .talia/escrita.json         palavras por dia e meta
+  .talia/mapa-mundi.json      mapa-múndi (relevo, cidades, estados…)
+  .talia/livro.json           diagramação/capa
+  .talia/versoes/             histórico
+  .talia/lixeira/             excluídos e cópias de segurança
+  .talia/sync.json, .talia/cache/   só neste computador (não vão ao Drive)
+  Detalhes: docs/formato-do-projeto.md
+
+6. COMANDOS (dentro de app/, com pnpm)
+--------------------------------------
+  pnpm install
+  pnpm dev                 interface no navegador (sem Rust), http://localhost:1420
+  pnpm tauri dev           app desktop completo
+  pnpm test                testes (Vitest)
+  pnpm typecheck && pnpm lint && pnpm exec prettier --check .
+  pnpm format              rodar antes de commitar
+  pnpm build:preview       HTML único autocontido
+  pnpm tauri build         instalador
+  Em app/src-tauri/: cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo test
+  (o Rust precisa de app/dist: rode pnpm build antes)
+
+7. CREDENCIAIS
+--------------
+Google OAuth: app/.env.local (fora do Git) com VITE_GOOGLE_CLIENT_ID e
+VITE_GOOGLE_CLIENT_SECRET, ou pelo formulário em Configurações → Sincronização.
+Passo a passo em app/README.md. Nunca commitar credenciais.
+
+8. ESTADO ATUAL (dezembro de 2026)
+----------------------------------
+- Últimas entregas: Enredo (mapa mental com grupos, tipos, imagens, menu radial);
+  mapa-múndi com fundo nítido em cache, Web Workers, globo editável, rótulos por zoom;
+  interface reorganizada em src/ui/<área>/ (common, home, workspace, world, map, book,
+  plot); mapa e enredo carregados sob demanda (lazy).
+- Limitações conhecidas: ver docs/arquitetura.md, seção 19 (ex.: PDF pelo motor do
+  Chromium só garante 1º capítulo na página da direita).
+- Próximos passos possíveis: publicação nas lojas (Microsoft Store / Mac App Store),
+  verificação do app OAuth no Google (sair do modo "Teste"), instalador para Mac.
+
+9. COMO PEDIR MUDANÇAS PARA A IA
+--------------------------------
+- Diga a área (Manuscrito, Mundo, Mapa, Enredo, Diagramação, Sync…) e o comportamento.
+- Peça para rodar: pnpm typecheck, pnpm lint, pnpm test e prettier antes do commit.
+- Peça para atualizar os docs/ e este CONTEXTO.txt quando a mudança for grande.

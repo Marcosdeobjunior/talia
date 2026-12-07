@@ -2,7 +2,10 @@
 
 App desktop para escritores, feito com **Tauri 2** (Rust) + **React** + **TypeScript**.
 O editor de texto é o **TipTap**, e o texto de cada cena também é guardado em **Yjs**,
-que será usado para mesclar edições quando a sincronização existir.
+usado para mesclar edições na sincronização com o Google Drive.
+
+Documentação completa em [`../docs/`](../docs/README.md); resumo para retomar o trabalho em
+[`../CONTEXTO.txt`](../CONTEXTO.txt).
 
 ## Rodar no seu computador
 
@@ -129,17 +132,25 @@ src/
   sync/        Sincronização com o Google Drive: cliente do Drive, decisão arquivo a arquivo
                e junção de project.json
   markdown/    Conversão entre o documento do editor e Markdown
-  editor/      Editor de texto (TipTap + Yjs)
+  editor/      Editor de texto (TipTap + Yjs), comentários, aparência do texto
+  comments/    Comentários ancorados no texto
+  timeline/    Linha do tempo e calendários do mundo
+  writing/     Calendário e metas de escrita
+  conlang/     Idiomas inventados (palavras, escritas, tradutor)
+  world/       Mapa-múndi procedural (gerador, desenho, clima, sociedade, economia)
+  plot/        Enredo (quadro de mapa mental)
+  music/       Biblioteca de música embutida
   state/       Estado do app (zustand)
-  ui/          Telas e componentes
+  ui/          Telas, por área: common, home, workspace, world, map, book, plot
 src-tauri/
   src/vault.rs  Comandos Rust que leem e gravam os arquivos do vault
   src/google.rs Login no Google (navegador + endereço local, com PKCE)
+  src/image.rs  Baixa imagem de fundo da tela inicial
 ```
 
 A interface nunca acessa arquivos diretamente: ela usa a interface `VaultFs`
 (`src/platform/types.ts`). É isso que permite a mesma interface rodar no app desktop
-e no navegador, e é onde o sync vai se encaixar depois.
+e no navegador. O mapa detalhado está em [`docs/arquitetura.md`](../docs/arquitetura.md).
 
 ## Formato do vault (pasta do projeto)
 
