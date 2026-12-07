@@ -117,11 +117,15 @@ app/
                           readProjectTexts, renameLinksInFiles, ExternalChangeError
       history.ts          Versões: saveVersion, listVersions, compareVersion, restoreProjectFiles
       trash.ts            moveToTrash, saveToTrash, listTrash, restorePlan, deleteFromTrash
+      backup.ts           Cópias de segurança na Lixeira (lados de conflito, excluídos em outro PC)
       sample.ts           Projeto de exemplo da prévia no navegador
+      testBook.ts         Livro grande de teste (semente fixa), só no modo de desenvolvimento
     manuscript/
       types.ts            Project, Chapter, Scene, Note, DocRef, TrashItem, FsOp, TreeChange
       tree.ts             Operações puras (add/rename/move/remove de capítulos, cenas, notas)
       wordCount.ts        countWords ("guarda-chuva" = 1), formatCount (pt-BR)
+      fields.ts           Campos da ficha por tipo de nota (notes[].fields), referências → Elo
+      characterCheck.ts   Dicas da ficha de personagem (desejo × necessidade etc.)
     markdown/
       parse.ts            Markdown → JSON do ProseMirror (subconjunto), splitFrontmatter
       serialize.ts        JSON do ProseMirror → Markdown; toPlainText
@@ -136,6 +140,27 @@ app/
       links.ts            Plugin de decoração [[links]]/menções, Ctrl+clique, sugestões "[["
       attachments.ts      Nó "attachment", importação para anexos/, URLs blob:
       searchHighlight.ts  Decorações das ocorrências da busca
+      textAlign.ts        Alinhamento de blocos (<!-- alinhar: … --> no .md)
+      textStyle.ts        Aparência do texto na tela (fonte, tamanho, espaçamento); TextStylePanel.tsx
+      Comments.tsx        Painel e caixa de comentários; commentAnchors.ts ancora via posições Yjs
+      NoteQuickEdit.tsx   Edição rápida de uma nota direto no .md, sem sair do texto
+    comments/comments.ts  Comentários por cena em .talia/comentarios/<id>.json (âncoras Yjs)
+    timeline/
+      timeline.ts         Linha do tempo (.talia/linha-do-tempo.json): datas de cenas, eventos, viagens
+      calendar.ts         Calendários do mundo (meses, eras, feriados, estações), formatDate
+                          (avisos de continuidade ficam em timeline.ts; testes em continuity.test.ts)
+      example.ts          Datas fictícias determinísticas para teste/exemplo
+    writing/writing.ts    Calendário de escrita: palavras por dia, meta, sequência, heatmap
+    conlang/              Idiomas inventados: language.ts (modelo e saneamento), words.ts
+                          (fonologia, geração de palavras e afixos), script.ts + glyphs.ts
+                          (escritas e símbolos), translate.ts (tradutor rascunho), io.ts (arquivos)
+    world/                Mapa-múndi procedural: worldgen.ts (modelo e gerador, .talia/mapa-mundi.json),
+                          worldRender.ts (desenho), terrain.ts (pincéis), geography.ts, society.ts,
+                          economy.ts, names.ts (Markov), heraldry.ts, village.ts (mapa local),
+                          settlement.ts, projections.ts, measure.ts, placeFacts.ts,
+                          worldNotes.ts (mapa ↔ notas de lugar), *Async.ts + *.worker.ts (Web
+                          Workers), hiCache.ts (fundo nítido em .talia/cache/, só local)
+    music/library.ts      Playlists embutidas (public/music, geradas por scripts/music/render.py)
     links/
       links.ts            findWikiLinks, titleIndex, mentionMatcher, buildGraph, egoGraph,
                           renameLinksInText, linkEdits
@@ -163,6 +188,11 @@ app/
       cover.ts            Desenho da capa em canvas: renderPart, renderSpread, toPng
       interior.ts         CSS de impressão do miolo (@page :left/:right, capitular, cabeço)
       print.ts            Imprime uma imagem no tamanho exato (capa aberta)
+      templates.ts        Modelos de miolo (aplicam fonte, corpo, margens de uma vez)
+      preflight.ts        Verificação antes da gráfica (DPI, margens, páginas)
+      isbn.ts             ISBN e código de barras EAN-13
+      miniBook.ts         Miolo paginado em colunas CSS para a miniatura da tela inicial
+      shelfCovers.ts      Capas/lombadas da estante e do livro 3D (cache por versão)
     state/
       store.ts            useApp: plataforma, recentes, sessão, ações de projeto/versão/lixeira
       sync.ts             useSync: credenciais, conta, ligar/desligar, syncNow, download
@@ -171,6 +201,11 @@ app/
       search.ts           useSearch: estado do painel de busca
       openEditors.ts      Editores abertos (troca de links ao renomear) e editor ativo
       comments.ts         useComments: comentários da cena aberta, painel e destaque
+      syncStatus.ts       Ponto de status do sync (regras puras em sync/status.ts)
+      timeline.ts         useTimeline · writing.ts useWriting · languages.ts useLanguages
+      worldMap.ts         useWorldMap (mapa-múndi + sincronia com as notas) · worldNav.ts
+      music.ts            useMusic: biblioteca embutida + links Spotify/YouTube Music
+      backgrounds.ts      Fundo da tela inicial (liso ou imagem)
     ui/                   Telas, por área:
       common/             Icon, Select, InlineEdit, bgImage, wheelScroll (roda → rolagem lateral)
       home/               Home (tela inicial), HomeNav, Shelf, library, NewProjectDialog, EloGlobe
@@ -195,6 +230,8 @@ app/
     src/lib.rs            Registra plugins e comandos
     src/vault.rs          Comandos de arquivo (com testes)
     src/google.rs         Login OAuth (loopback + PKCE), refresh e revoke (com testes)
+    src/image.rs          Baixa imagem de fundo da internet (a CSP impede a interface de fazê-lo)
+  scripts/music/render.py Gera as faixas de public/music (domínio público / CC0)
 .github/workflows/app.yml CI: verificações + instalador do Windows
 site/index.html           Landing page estática (sem build)
 ```

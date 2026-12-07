@@ -14,6 +14,9 @@ Esta pasta reúne a documentação do app. Escolha pelo que você precisa:
 | [`app/README.md`](../app/README.md)         | Quem programa                 | Resumo rápido: como rodar, comandos e formato                                                                                                               |
 | [`README.md` da raiz](../README.md)         | Todos                         | Visão geral do repositório (`app/` e `site/`)                                                                                                               |
 
+Para retomar o trabalho (ou dar contexto a uma IA), há um resumo em
+[`CONTEXTO.txt`](../CONTEXTO.txt), na raiz do repositório.
+
 ## Por onde começar
 
 - **Vou escrever um livro:** comece pelo [Guia do usuário](guia-do-usuario.md), seção
