@@ -29,13 +29,25 @@ export interface VaultRef {
 
 export interface Platform {
   kind: "desktop" | "browser";
-  /** Onde criar um novo vault. Devolve a raiz escolhida ou null se cancelado. */
-  chooseNewVaultRoot(folderName: string): Promise<string | null>;
+  /**
+   * Onde criar um novo vault. Devolve a raiz escolhida ou null se cancelado.
+   * `near`: pasta sugerida no diálogo (o cofre, no desktop).
+   */
+  chooseNewVaultRoot(folderName: string, near?: string): Promise<string | null>;
   /**
    * Escolhe uma pasta no computador. Só existe no desktop. `isProject` diz se
    * ela já é um projeto da Tália (tem `.talia/project.json`).
    */
   chooseFolder?(): Promise<ChosenFolder | null>;
+  /**
+   * Escolhe a pasta do cofre (a biblioteca com os livros). Só existe no desktop.
+   */
+  chooseLibrary?(): Promise<string | null>;
+  /**
+   * Raízes dos projetos de um cofre: a própria pasta, se for um projeto, e as
+   * subpastas diretas que são projetos. Só existe no desktop.
+   */
+  listLibrary?(root: string): Promise<string[]>;
   knownVaults(): Promise<VaultRef[]>;
   rememberVault(ref: VaultRef): Promise<void>;
   /** Tira o vault da lista. No navegador também apaga os arquivos. */

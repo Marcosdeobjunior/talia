@@ -79,10 +79,11 @@ export function createDesktopPlatform(): Platform {
   return {
     kind: "desktop",
 
-    async chooseNewVaultRoot(folderName: string) {
+    async chooseNewVaultRoot(folderName: string, near?: string) {
       const parent = await open({
         directory: true,
         title: "Escolha onde criar a pasta do projeto",
+        defaultPath: near,
       });
       if (typeof parent !== "string") return null;
       const root = await join(parent, folderName);
@@ -102,6 +103,15 @@ export function createDesktopPlatform(): Platform {
         name: await basename(root),
         isProject: await new TauriFs(root).exists(PROJECT_FILE),
       };
+    },
+
+    async chooseLibrary() {
+      const root = await open({ directory: true, title: "Escolha a pasta do cofre" });
+      return typeof root === "string" ? root : null;
+    },
+
+    listLibrary(root: string) {
+      return invoke<string[]>("library_list", { root });
     },
 
     async knownVaults() {

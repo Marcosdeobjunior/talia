@@ -14,6 +14,7 @@ pub fn run() {
             vault::vault_write_bytes,
             vault::vault_exists,
             vault::vault_list,
+            vault::library_list,
             vault::vault_open,
             vault::vault_walk,
             vault::export_write,

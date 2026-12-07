@@ -87,6 +87,16 @@ export function folderName(v: VaultRef, desktop: boolean): string {
   return parts[parts.length - 1] ?? v.title;
 }
 
+/** Nome da pasta do cofre (o último trecho do caminho). */
+export function libraryName(root: string): string {
+  return (
+    root
+      .split(/[\\/]+/)
+      .filter(Boolean)
+      .pop() ?? root
+  );
+}
+
 /** Topo do app: [botão da barra] [logo] [nome] | [• sincronização] [pasta ativa]. */
 export function AppBar(props: {
   collapsed: boolean;
@@ -186,6 +196,9 @@ export function HomeSidebar(props: {
   /** Só no modo de desenvolvimento: cria o livro grande de teste. */
   onCreateTestBook?(): void;
   onOpenFolder(): void;
+  /** Cofre atual (pasta-biblioteca) e a troca dele. Só no desktop. */
+  library?: string | null;
+  onChooseLibrary?(): void;
   onSettings(): void;
   /** Abre as Configurações na seção de música. */
   onMusicSettings?(): void;
@@ -286,25 +299,50 @@ export function HomeSidebar(props: {
               <span className="nav-label">Abrir projeto</span>
             </button>
           )}
+          {props.desktop && props.onChooseLibrary && (
+            <button
+              type="button"
+              className="nav-item"
+              title={
+                collapsed
+                  ? "Trocar cofre"
+                  : props.library
+                    ? `Cofre atual: ${props.library}. Clique para escolher outra pasta.`
+                    : "Escolha a pasta onde ficam seus livros"
+              }
+              disabled={props.busy}
+              onClick={after(props.onChooseLibrary)}
+            >
+              <Icon name="library" size={17} />
+              <span className="nav-label">{props.library ? "Trocar cofre" : "Escolher cofre"}</span>
+            </button>
+          )}
         </div>
 
         {(props.vaults.length > 0 || props.emptyText) && (
           <div className="home-nav-group home-nav-folders">
-            <p className="nav-heading">
-              <span className="nav-label">Pastas</span>
+            <p className="nav-heading" title={props.library ?? undefined}>
+              <span className="nav-label">
+                {props.library ? `Livros · ${libraryName(props.library)}` : "Livros"}
+              </span>
             </p>
             {props.emptyText && <p className="nav-empty nav-label">{props.emptyText}</p>}
             <ul>
               {props.vaults.map((v) => {
                 const active = v.root === props.activeRoot;
-                const name = folderName(v, props.desktop);
+                // O título do livro (o nome da pasta fica na dica).
+                const name = v.title;
                 return (
                   <li key={v.root}>
                     <button
                       type="button"
                       className={"nav-item folder" + (active ? " active" : "")}
                       aria-pressed={active}
-                      title={collapsed ? name : "Duplo clique para abrir"}
+                      title={
+                        collapsed
+                          ? name
+                          : `Duplo clique para abrir${props.desktop ? `\n${v.root}` : ""}`
+                      }
                       onClick={after(() => props.onSelect(v.root))}
                       onDoubleClick={() => props.onOpen(v.root)}
                     >
