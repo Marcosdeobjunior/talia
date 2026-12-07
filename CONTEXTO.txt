@@ -11,7 +11,9 @@ Tália: app desktop para escritores de livros (romance, fantasia, ficção cient
 - Sincronização OPCIONAL com o Google Drive do próprio usuário (escopo drive.file).
 - Modelo de negócio: venda única via Microsoft Store / Mac App Store. Sem servidor próprio.
 - Tudo (interface, docs) em português do Brasil. Mensagens de commit em inglês.
-- Repositório: github.com/Marcosdeobjunior/talia (antigo "projetc"; branch principal: claude/lucid-rubin-ssjmgq)
+- Repositório: github.com/Marcosdeobjunior/talia (antigo "projetc")
+- Branch principal: main (criado em 2026-12-07 a partir de claude/lucid-rubin-ssjmgq, o
+  branch principal anterior, que fica como histórico). PRs novos vão para main.
 
 2. ONDE ESTÁ CADA COISA
 -----------------------
@@ -106,6 +108,10 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
 
 8. ESTADO ATUAL (dezembro de 2026)
 ----------------------------------
+- Mais recente: no Mundo, renomear/excluir qualquer nota pelo cartão ou pela ficha; na tela
+  inicial, menu "Livros" (títulos) e "Escolher/Trocar cofre" (desktop): o cofre é uma
+  pasta-biblioteca e o menu lista os projetos dentro dela (comando Rust library_list,
+  preferência talia.library).
 - Últimas entregas: Enredo (mapa mental com grupos, tipos, imagens, menu radial);
   mapa-múndi com fundo nítido em cache, Web Workers, globo editável, rótulos por zoom;
   interface reorganizada em src/ui/<área>/ (common, home, workspace, world, map, book,
