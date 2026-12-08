@@ -5861,6 +5861,202 @@ div.row-title {
   --p-faint: #8a9682;
 }
 
+/* Paletas extras (mesmo esquema das de cima; as claras já com contraste reforçado). */
+:root[data-palette="safira"] {
+  --accent-2: #e3a07a;
+  --node-person: var(--accent-2);
+  --node-place: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --node-idea: color-mix(in srgb, var(--accent-2) 50%, var(--fg));
+  --bg: #070b14;
+  --panel: #0b111e;
+  --panel-2: #121a2b;
+  --line: #1f2a40;
+  --fg: #e6ecf5;
+  --muted: #9aa8c0;
+  --faint: #62708a;
+  --accent: #6ea8ff;
+  --accent-hi: #94c0ff;
+  --accent-soft: rgba(110, 168, 255, 0.14);
+  --on-accent: #05101f;
+  --page: #0a0f1a;
+  --ink: #dfe6f2;
+  --select: rgba(110, 168, 255, 0.3);
+  --node-scene: #6ea8ff;
+  --edge: #26324a;
+}
+:root[data-palette="safira"] .projects,
+:root[data-palette="safira"] .bg-swatch {
+  --p-solid: #0b1220;
+  --p-solid-2: #121b2d;
+  --p-bg: #060a12;
+  --p-panel: rgba(12, 19, 33, 0.8);
+  --p-panel-2: rgba(20, 30, 50, 0.78);
+  --p-line: rgba(110, 168, 255, 0.18);
+  --p-line-hi: rgba(120, 175, 255, 0.55);
+  --p-teal: #6ea8ff;
+  --p-gold: #c9d3e3;
+  --p-rose: #e3a07a;
+  --p-fg: #e9eef7;
+  --p-muted: #a0adc4;
+  --p-faint: #66748d;
+}
+
+:root[data-palette="rubi"] {
+  --accent-2: #e2b46a;
+  --node-person: var(--accent-2);
+  --node-place: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --node-idea: color-mix(in srgb, var(--accent-2) 50%, var(--fg));
+  --bg: #10070a;
+  --panel: #180b10;
+  --panel-2: #231118;
+  --line: #3a1c26;
+  --fg: #f4e6e9;
+  --muted: #c09ba3;
+  --faint: #87636b;
+  --accent: #e0566e;
+  --accent-hi: #ec7e91;
+  --accent-soft: rgba(224, 86, 110, 0.14);
+  --on-accent: #1c060b;
+  --page: #13080c;
+  --ink: #efdfe3;
+  --select: rgba(224, 86, 110, 0.3);
+  --node-scene: #e0566e;
+  --edge: #44222c;
+}
+:root[data-palette="rubi"] .projects,
+:root[data-palette="rubi"] .bg-swatch {
+  --p-solid: #1a0b10;
+  --p-solid-2: #281219;
+  --p-bg: #0e0609;
+  --p-panel: rgba(28, 12, 18, 0.8);
+  --p-panel-2: rgba(46, 20, 29, 0.78);
+  --p-line: rgba(224, 86, 110, 0.18);
+  --p-line-hi: rgba(232, 104, 126, 0.55);
+  --p-teal: #e0566e;
+  --p-gold: #e2b46a;
+  --p-rose: #c98aa0;
+  --p-fg: #f6e9ec;
+  --p-muted: #c6a2aa;
+  --p-faint: #8c6870;
+}
+
+:root[data-palette="ametista"] {
+  --accent-2: #f08fb5;
+  --node-person: var(--accent-2);
+  --node-place: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --node-idea: color-mix(in srgb, var(--accent-2) 50%, var(--fg));
+  --bg: #0c0914;
+  --panel: #120e1e;
+  --panel-2: #1b152b;
+  --line: #2c2342;
+  --fg: #ece6f6;
+  --muted: #a99cc2;
+  --faint: #6f6488;
+  --accent: #b18cff;
+  --accent-hi: #c8acff;
+  --accent-soft: rgba(177, 140, 255, 0.14);
+  --on-accent: #120827;
+  --page: #0f0b19;
+  --ink: #e4dcf2;
+  --select: rgba(177, 140, 255, 0.3);
+  --node-scene: #b18cff;
+  --edge: #352a4d;
+}
+:root[data-palette="ametista"] .projects,
+:root[data-palette="ametista"] .bg-swatch {
+  --p-solid: #130e20;
+  --p-solid-2: #1c1530;
+  --p-bg: #0a0712;
+  --p-panel: rgba(20, 15, 33, 0.8);
+  --p-panel-2: rgba(32, 24, 52, 0.78);
+  --p-line: rgba(177, 140, 255, 0.18);
+  --p-line-hi: rgba(186, 152, 255, 0.55);
+  --p-teal: #b18cff;
+  --p-gold: #e7c98c;
+  --p-rose: #f08fb5;
+  --p-fg: #efe9f8;
+  --p-muted: #afa2c8;
+  --p-faint: #74698d;
+}
+
+:root[data-palette="pergaminho"] {
+  --accent-2: #4f6a7a;
+  --node-person: var(--accent-2);
+  --node-place: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --node-idea: color-mix(in srgb, var(--accent-2) 50%, var(--fg));
+  --bg: #f4ecdc;
+  --panel: #ede3cf;
+  --panel-2: #e3d6bd;
+  --line: #d2c2a3;
+  --fg: #2b2116;
+  --muted: #5e4f3c;
+  --faint: #85745d;
+  --accent: #8a4b2a;
+  --accent-hi: #733c20;
+  --accent-soft: rgba(138, 75, 42, 0.12);
+  --on-accent: #ffffff;
+  --page: #fbf6ea;
+  --ink: #2d2318;
+  --select: rgba(138, 75, 42, 0.2);
+  --node-scene: #8a4b2a;
+  --edge: #cdbb99;
+}
+:root[data-palette="pergaminho"] .projects,
+:root[data-palette="pergaminho"] .bg-swatch {
+  --p-solid: #f2e9d6;
+  --p-solid-2: #e6d8bc;
+  --p-bg: #f4ecdc;
+  --p-panel: rgba(246, 238, 222, 0.9);
+  --p-panel-2: rgba(232, 220, 196, 0.92);
+  --p-line: rgba(110, 72, 40, 0.22);
+  --p-line-hi: rgba(138, 75, 42, 0.6);
+  --p-teal: #8a4b2a;
+  --p-gold: #8c6a2c;
+  --p-rose: #4f6a7a;
+  --p-fg: #261d13;
+  --p-muted: #574837;
+  --p-faint: #7c6b55;
+}
+
+:root[data-palette="oceano"] {
+  --accent-2: #c2703d;
+  --node-person: var(--accent-2);
+  --node-place: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --node-idea: color-mix(in srgb, var(--accent-2) 50%, var(--fg));
+  --bg: #edf2f5;
+  --panel: #e3eaef;
+  --panel-2: #d7e1e8;
+  --line: #c3d0da;
+  --fg: #16232e;
+  --muted: #475866;
+  --faint: #71808c;
+  --accent: #1f6690;
+  --accent-hi: #185678;
+  --accent-soft: rgba(31, 102, 144, 0.12);
+  --on-accent: #ffffff;
+  --page: #f9fbfc;
+  --ink: #18252f;
+  --select: rgba(31, 102, 144, 0.2);
+  --node-scene: #1f6690;
+  --edge: #bccad5;
+}
+:root[data-palette="oceano"] .projects,
+:root[data-palette="oceano"] .bg-swatch {
+  --p-solid: #eaf0f4;
+  --p-solid-2: #d9e3ea;
+  --p-bg: #edf2f5;
+  --p-panel: rgba(240, 245, 248, 0.9);
+  --p-panel-2: rgba(222, 231, 237, 0.92);
+  --p-line: rgba(30, 80, 110, 0.22);
+  --p-line-hi: rgba(31, 102, 144, 0.6);
+  --p-teal: #1f6690;
+  --p-gold: #9a7a3c;
+  --p-rose: #c2703d;
+  --p-fg: #13202a;
+  --p-muted: #41525f;
+  --p-faint: #6a7986;
+}
+
 /* ---------- Música ---------- */
 /* Entrada na barra lateral: toca-discos + nome + seta; o player desliza abaixo. */
 .nav-item.music-toggle .music-caret {

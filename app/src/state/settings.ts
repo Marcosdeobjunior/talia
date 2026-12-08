@@ -12,7 +12,16 @@ import { DEFAULT_TEXT_STYLE, sanitizeTextStyle, type TextStyle } from "../editor
  * Paletas do app. Cada uma define as cores de tudo (editor e tela de
  * projetos) e se é clara ou escura; não há cores livres.
  */
-export type PaletteId = "ambar" | "perola" | "esmeralda" | "natury";
+export type PaletteId =
+  | "ambar"
+  | "perola"
+  | "esmeralda"
+  | "natury"
+  | "safira"
+  | "rubi"
+  | "ametista"
+  | "pergaminho"
+  | "oceano";
 
 export const PALETTES: {
   id: PaletteId;
@@ -49,6 +58,41 @@ export const PALETTES: {
     hint: "Folha e terra",
     theme: "light",
     swatch: ["#eef0e4", "#dbe1cb", "#3f6b3a", "#b0573a"],
+  },
+  {
+    id: "safira",
+    label: "Safira",
+    hint: "Azul-noite e prata",
+    theme: "dark",
+    swatch: ["#060a12", "#121a2b", "#6ea8ff", "#e3a07a"],
+  },
+  {
+    id: "rubi",
+    label: "Rubi",
+    hint: "Vinho e ouro velho",
+    theme: "dark",
+    swatch: ["#0e0609", "#231118", "#e0566e", "#e2b46a"],
+  },
+  {
+    id: "ametista",
+    label: "Ametista",
+    hint: "Violeta e rosa na noite",
+    theme: "dark",
+    swatch: ["#0a0712", "#1b152b", "#b18cff", "#f08fb5"],
+  },
+  {
+    id: "pergaminho",
+    label: "Pergaminho",
+    hint: "Papel antigo e sépia",
+    theme: "light",
+    swatch: ["#f4ecdc", "#e3d6bd", "#8a4b2a", "#4f6a7a"],
+  },
+  {
+    id: "oceano",
+    label: "Oceano",
+    hint: "Azul-mar e areia",
+    theme: "light",
+    swatch: ["#edf2f5", "#d7e1e8", "#1f6690", "#c2703d"],
   },
 ];
 
