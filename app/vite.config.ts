@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => {
       // Gerar um planeta inteiro (720 × 360 células) leva alguns segundos, mais
       // ainda nas máquinas do CI: o limite padrão de 5 s não basta.
       testTimeout: 60000,
+      // No CI (4 núcleos), três processos gerando planetas ao mesmo tempo deixam o
+      // processo principal sem CPU e o Vitest acusa "Timeout calling onTaskUpdate".
+      ...(process.env.CI ? { maxWorkers: 2, minWorkers: 1 } : {}),
     },
   };
 });
