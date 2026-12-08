@@ -14,7 +14,11 @@
  *   costeiras ao lado de mar fundo, onde uma placa mergulha sob a outra) e
  *   pontos quentes (ilhas isoladas no meio do oceano, como o Havaí).
  */
-import { COLS, ROWS, SEA, dCol, type Derived, type WorldMap } from "./worldgen";
+import { COLS, CPD, ROWS, SEA, dCol, type Derived, type WorldMap } from "./worldgen";
+
+/** Comprimento (L) e área (A) em células, a partir dos valores pensados para 1 célula por grau. */
+const L = (n: number) => Math.round(n * CPD);
+const A = (n: number) => Math.round(n * CPD * CPD);
 
 export type FeatureKind =
   | "cordilheira"
@@ -98,9 +102,9 @@ const RAYS: [number, number][] = Array.from({ length: 16 }, (_, k) => {
   return [Math.cos(a), Math.sin(a)];
 });
 
-/** Passos inteiros de cada raio (até 16 células). */
+/** Passos inteiros de cada raio (até 16 células por grau). */
 const RAY_STEPS: [number, number][][] = RAYS.map(([dx, dy]) =>
-  Array.from({ length: 16 }, (_, s) => [Math.round(dx * (s + 1)), Math.round(dy * (s + 1))]),
+  Array.from({ length: 16 * CPD }, (_, s) => [Math.round(dx * (s + 1)), Math.round(dy * (s + 1))]),
 );
 
 const xOf = (c: number) => c % COLS;
@@ -184,7 +188,7 @@ function anchor(cells: number[], s: { x: number; y: number }, inland?: Uint8Arra
   for (const c of cells) {
     const d =
       Math.hypot(dCol(xOf(c) + 0.5, s.x), yOf(c) + 0.5 - s.y) -
-      (inland ? Math.min(inland[c]!, 4) * 1.5 : 0);
+      (inland ? Math.min(inland[c]!, L(4)) * 1.5 : 0);
     if (d < bd) {
       bd = d;
       best = c;
@@ -205,7 +209,7 @@ export function deriveGeography(
   const sea = (c: number) => c >= 0 && !land[c] && d.lake[c]! < 0;
   const features: GeoFeature[] = [];
   // Distância de cada célula de terra até a água (mar ou lago), até 6.
-  const inland = new Uint8Array(N).fill(6);
+  const inland = new Uint8Array(N).fill(L(6));
   {
     let q: number[] = [];
     for (let c = 0; c < N; c++)
@@ -213,7 +217,7 @@ export function deriveGeography(
         inland[c] = 0;
         q.push(c);
       }
-    for (let k = 1; k < 6 && q.length; k++) {
+    for (let k = 1; k < L(6) && q.length; k++) {
       const next: number[] = [];
       for (const c of q)
         for (const [dx, dy] of N8) {
@@ -291,7 +295,7 @@ export function deriveGeography(
       }
     for (let k = 0; k < q.length; k++) {
       const c = q[k]!;
-      if (seaDist[c]! >= 15) continue;
+      if (seaDist[c]! >= L(15)) continue;
       const x = xOf(c);
       const y = yOf(c);
       for (const [dx, dy] of N8) {
@@ -307,16 +311,17 @@ export function deriveGeography(
   const landComps = components((c) => !!land[c]);
   const compOf = new Int32Array(N).fill(-1);
   landComps.forEach((cells, k) => cells.forEach((c) => (compOf[c] = k)));
-  const big = (c: number) => compOf[c]! >= 0 && landComps[compOf[c]!]!.length >= 400;
+  const big = (c: number) => compOf[c]! >= 0 && landComps[compOf[c]!]!.length >= A(400);
 
   /* ---------- Relevo ---------- */
   for (const cells of components((c) => !!land[c] && e(c) >= 0.42)) {
-    if (cells.length < 22) continue;
+    if (cells.length < A(22)) continue;
     const top = cells.reduce((a, c) => (h[c]! > h[a]! ? c : a));
     const metres = Math.round(e(top) ** 1.6 * 5200);
-    const coastal = cells.some((c) => d.coastDist[c]! <= 3);
+    const coastal = cells.some((c) => d.coastDist[c]! <= L(3));
     const name = nameAt(top, 11);
-    const word = cells.length >= 110 ? "Cordilheira" : cells.length >= 45 ? "Montes" : "Serra";
+    const word =
+      cells.length >= A(110) ? "Cordilheira" : cells.length >= A(45) ? "Montes" : "Serra";
     add(
       "cordilheira",
       cells,
@@ -333,11 +338,11 @@ export function deriveGeography(
     const y = yOf(c);
     for (const [dx, dy] of N8) {
       const j = at(x + dx, y + dy);
-      if (j >= 0 && Math.abs(h[j]! - h[c]!) > 4) return false;
+      if (j >= 0 && Math.abs(h[j]! - h[c]!) * CPD > 4) return false;
     }
     return true;
   })) {
-    if (cells.length < 60) continue;
+    if (cells.length < A(60)) continue;
     add(
       "planalto",
       cells,
@@ -352,11 +357,11 @@ export function deriveGeography(
     const y = yOf(c);
     for (const [dx, dy] of N8) {
       const j = at(x + dx, y + dy);
-      if (j >= 0 && h[j]! - h[c]! > 3) return false;
+      if (j >= 0 && (h[j]! - h[c]!) * CPD > 3) return false;
     }
     return true;
   })) {
-    if (cells.length < 6 || cells.length > 70) continue;
+    if (cells.length < A(6) || cells.length > A(70)) continue;
     const inside = new Set(cells);
     let edge = 0;
     let steep = 0;
@@ -365,7 +370,7 @@ export function deriveGeography(
         const j = at(xOf(c) + dx, yOf(c) + dy);
         if (j < 0 || inside.has(j)) continue;
         edge++;
-        if (h[c]! - h[j]! > 5) steep++;
+        if ((h[c]! - h[j]!) * CPD > 5) steep++;
       }
     if (!edge || steep / edge < 0.5) continue;
     add(
@@ -376,7 +381,7 @@ export function deriveGeography(
     );
   }
   for (const cells of components((c) => !!land[c] && d.biome[c] === 11)) {
-    if (cells.length < 35) continue;
+    if (cells.length < A(35)) continue;
     const s = shape(cells);
     const polar = Math.abs(latOf(s.y)) > 60;
     add(
@@ -394,7 +399,7 @@ export function deriveGeography(
   // ventos de oeste até 60°, de leste de novo perto dos polos.
   const windFrom = (lat: number) => (Math.abs(lat) < 30 || Math.abs(lat) > 60 ? 1 : -1);
   for (const cells of components((c) => !!land[c] && (d.biome[c] === 1 || d.biome[c] === 2))) {
-    if (cells.length < 35) continue;
+    if (cells.length < A(35)) continue;
     const s = shape(cells);
     const c0 = anchor(cells, s);
     const lat = latOf(s.y);
@@ -403,12 +408,12 @@ export function deriveGeography(
     // Serra alta contra o vento (até 12 células na direção de onde ele vem)?
     const dir = windFrom(lat);
     const shadow = cells.some(
-      (c) => reach(c, dir, 0, 12, (j) => !!land[j] && e(j) >= 0.45) < Infinity,
+      (c) => reach(c, dir, 0, L(12), (j) => !!land[j] && e(j) >= 0.45) < Infinity,
     );
     const westCoast =
       Math.abs(lat) > 12 &&
       Math.abs(lat) < 32 &&
-      cells.filter((c) => reach(c, -1, 0, 3, sea) < Infinity).length > cells.length * 0.08;
+      cells.filter((c) => reach(c, -1, 0, L(3), sea) < Infinity).length > cells.length * 0.08;
     const [type, legend] =
       Math.abs(lat) > 60
         ? [
@@ -430,7 +435,7 @@ export function deriveGeography(
                   "subtropical",
                   "Por volta de 30° o ar que subiu no equador desce seco e quente: céu limpo quase o ano todo (como o Saara).",
                 ]
-              : meanCoast > 12
+              : meanCoast > L(12)
                 ? [
                     "continental",
                     "Tão longe do mar que a umidade chega gasta: verões quentes, invernos gelados (como o Gobi).",
@@ -444,10 +449,10 @@ export function deriveGeography(
 
   /* ---------- Costa: terra ---------- */
   for (const cells of landComps) {
-    if (cells.length >= 8 && cells.length < 250) {
+    if (cells.length >= A(8) && cells.length < A(250)) {
       const s = shape(cells);
       const c0 = anchor(cells, s);
-      const hot = cells.length <= 60 && distToBig(c0) > 12;
+      const hot = cells.length <= A(60) && distToBig(c0) > L(12);
       add(
         "ilha",
         cells,
@@ -460,7 +465,9 @@ export function deriveGeography(
   }
   // Arquipélagos: três ou mais ilhas próximas umas das outras.
   {
-    const small = landComps.map((cells, k) => ({ cells, k })).filter((g) => g.cells.length < 250);
+    const small = landComps
+      .map((cells, k) => ({ cells, k }))
+      .filter((g) => g.cells.length < A(250));
     const centers = small.map((g) => {
       const s = shape(g.cells);
       return { ...g, x: s.x, y: s.y };
@@ -474,7 +481,7 @@ export function deriveGeography(
       while (stack.length) {
         const a = centers[stack.pop()!]!;
         for (let j = 0; j < centers.length; j++)
-          if (group[j]! < 0 && Math.hypot(dCol(a.x, centers[j]!.x), a.y - centers[j]!.y) < 10) {
+          if (group[j]! < 0 && Math.hypot(dCol(a.x, centers[j]!.x), a.y - centers[j]!.y) < L(10)) {
             group[j] = ng;
             stack.push(j);
           }
@@ -497,16 +504,16 @@ export function deriveGeography(
   function distToBig(c: number): number {
     let best = Infinity;
     for (const [dx, dy] of RAYS) {
-      const r = reach(c, dx, dy, 14, (j) => big(j));
+      const r = reach(c, dx, dy, L(14), (j) => big(j));
       if (r < best) best = r;
     }
     return best;
   }
   // Penínsulas: pontas de continente cercadas de mar.
   for (const cells of components(
-    (c) => big(c) && d.coastDist[c]! <= 5 && surround(c, 9, sea) >= 0.56,
+    (c) => big(c) && d.coastDist[c]! <= L(5) && surround(c, L(9), sea) >= 0.56,
   )) {
-    if (cells.length < 18) continue;
+    if (cells.length < A(18)) continue;
     add(
       "peninsula",
       cells,
@@ -516,9 +523,11 @@ export function deriveGeography(
   }
   // Cabos: pontas de terra que avançam no mar (só as mais marcadas).
   {
-    const tips = components((c) => big(c) && d.coastDist[c]! <= 1 && surround(c, 4, sea) >= 0.6)
-      .filter((cells) => cells.length <= 8)
-      .map((cells) => ({ cells, k: surround(cells[0]!, 6, sea) }))
+    const tips = components(
+      (c) => big(c) && d.coastDist[c]! <= L(1) && surround(c, L(4), sea) >= 0.6,
+    )
+      .filter((cells) => cells.length <= A(8))
+      .map((cells) => ({ cells, k: surround(cells[0]!, L(6), sea) }))
       .sort((a, b) => b.k - a.k)
       .slice(0, 14);
     for (const { cells } of tips)
@@ -536,7 +545,7 @@ export function deriveGeography(
     const y = yOf(c);
     return N8.some(([dx, dy]) => sea(at(x + dx, y + dy)));
   })) {
-    if (cells.length < 3) continue;
+    if (cells.length < L(3)) continue;
     add(
       "falesia",
       cells,
@@ -553,17 +562,17 @@ export function deriveGeography(
       [1, 1],
       [1, -1],
     ] as const) {
-      const a = reach(c, dx, dy, 3, sea);
-      const b = reach(c, -dx, -dy, 3, sea);
-      if (a + b > 5) continue;
-      const l1 = reach(c, -dy, dx, 6, (j) => !land[j]);
-      const l2 = reach(c, dy, -dx, 6, (j) => !land[j]);
+      const a = reach(c, dx, dy, L(3), sea);
+      const b = reach(c, -dx, -dy, L(3), sea);
+      if (a + b > L(5)) continue;
+      const l1 = reach(c, -dy, dx, L(6), (j) => !land[j]);
+      const l2 = reach(c, dy, -dx, L(6), (j) => !land[j]);
       if (l1 === Infinity && l2 === Infinity) return true;
     }
     return false;
   };
   for (const cells of components(narrowLand)) {
-    if (cells.length < 2) continue;
+    if (cells.length < L(2)) continue;
     add(
       "istmo",
       cells,
@@ -581,7 +590,7 @@ export function deriveGeography(
     let n = 0;
     for (let r = 0; r < RAY_STEPS.length; r += 2) {
       const steps = RAY_STEPS[r]!;
-      for (let s = 1; s < 14; s += 2) {
+      for (let s = CPD; s < 14 * CPD; s += 2 * CPD) {
         const yy = y + steps[s]![1];
         if (yy < 0 || yy >= ROWS) break;
         if (land[yy * COLS + ((x + steps[s]![0] + COLS) % COLS)] === 1) {
@@ -595,17 +604,17 @@ export function deriveGeography(
   const enclosed = new Float32Array(N);
   const enclosedWide = new Float32Array(N);
   for (let c = 0; c < N; c++) {
-    if (!sea(c) || seaDist[c]! > 10) continue;
-    if (seaDist[c]! <= 4) enclosed[c] = surround(c, 5, isLand);
+    if (!sea(c) || seaDist[c]! > L(10)) continue;
+    if (seaDist[c]! <= L(4)) enclosed[c] = surround(c, L(5), isLand);
     enclosedWide[c] = surroundCoarse(c);
   }
   const mountainsNear = (c: number) => {
     for (const [dx, dy] of RAYS)
-      if (reach(c, dx, dy, 3, (j) => e(j) >= 0.3) < Infinity) return true;
+      if (reach(c, dx, dy, L(3), (j) => e(j) >= 0.3) < Infinity) return true;
     return false;
   };
   for (const cells of components((c) => sea(c) && enclosedWide[c]! >= 0.62)) {
-    if (cells.length < 30) continue;
+    if (cells.length < A(30)) continue;
     const s = shape(cells);
     const c0 = anchor(cells, s);
     add(
@@ -616,7 +625,7 @@ export function deriveGeography(
     );
   }
   for (const cells of components((c) => sea(c) && enclosed[c]! >= 0.6 && featureAt[c]! < 0)) {
-    if (cells.length < 3 || cells.length > 90) continue;
+    if (cells.length < A(3) || cells.length > A(90)) continue;
     const s = shape(cells);
     const c0 = anchor(cells, s);
     const lat = Math.abs(latOf(s.y));
@@ -639,17 +648,17 @@ export function deriveGeography(
       [1, 1],
       [1, -1],
     ] as const) {
-      const a = reach(c, dx, dy, 3, (j) => !!land[j]);
-      const b = reach(c, -dx, -dy, 3, (j) => !!land[j]);
-      if (a + b > 5) continue;
-      const w1 = reach(c, -dy, dx, 5, (j) => !!land[j]);
-      const w2 = reach(c, dy, -dx, 5, (j) => !!land[j]);
+      const a = reach(c, dx, dy, L(3), (j) => !!land[j]);
+      const b = reach(c, -dx, -dy, L(3), (j) => !!land[j]);
+      if (a + b > L(5)) continue;
+      const w1 = reach(c, -dy, dx, L(5), (j) => !!land[j]);
+      const w2 = reach(c, dy, -dx, L(5), (j) => !!land[j]);
       if (w1 === Infinity && w2 === Infinity) return true;
     }
     return false;
   };
   for (const cells of components(narrowSea)) {
-    if (cells.length < 2 || cells.length > 60) continue;
+    if (cells.length < L(2) || cells.length > A(60)) continue;
     add(
       "estreito",
       cells,
@@ -660,7 +669,7 @@ export function deriveGeography(
   // Deltas: rios grandes que chegam ao mar em terra plana.
   {
     const mouths = d.rivers
-      .filter((r) => r.mouth && r.cells.length > 8)
+      .filter((r) => r.mouth && r.cells.length > L(8))
       .map((r) => ({ r, last: r.cells[r.cells.length - 1]! }))
       .filter(({ last }) => e(last) < 0.06 && d.flux[last]! >= d.riverMin * 6)
       .sort((a, b) => d.flux[b.last]! - d.flux[a.last]!)
@@ -669,10 +678,12 @@ export function deriveGeography(
       const cells = [last];
       const x = xOf(last);
       const y = yOf(last);
-      for (const [dx, dy] of N8) {
-        const j = at(x + dx, y + dy);
-        if (j >= 0 && land[j] && e(j) < 0.08) cells.push(j);
-      }
+      const R = L(1);
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++) {
+          const j = at(x + dx, y + dy);
+          if (j >= 0 && j !== last && land[j] && e(j) < 0.08) cells.push(j);
+        }
       add(
         "delta",
         cells,
@@ -686,7 +697,7 @@ export function deriveGeography(
   const volcanoes: Volcano[] = [];
   // Arco vulcânico: pico de serra costeira com mar fundo perto (a fossa).
   for (let c = 0; c < N; c++) {
-    if (!land[c] || e(c) < 0.38 || d.coastDist[c]! > 5) continue;
+    if (!land[c] || e(c) < 0.38 || d.coastDist[c]! > L(5)) continue;
     const x = xOf(c);
     const y = yOf(c);
     let peak = true;
@@ -696,15 +707,15 @@ export function deriveGeography(
     }
     if (!peak) continue;
     const deep = RAYS.some(
-      ([dx, dy]) => reach(c, dx, dy, 9, (j) => sea(j) && h[j]! < SEA - 50) < Infinity,
+      ([dx, dy]) => reach(c, dx, dy, L(9), (j) => sea(j) && h[j]! < SEA - 50) < Infinity,
     );
     if (deep) volcanoes.push({ cell: c, kind: "arco" });
   }
   // Ponto quente: o ponto mais alto de ilhas pequenas longe dos continentes.
   for (const cells of landComps) {
-    if (cells.length > 60) continue;
+    if (cells.length > A(60)) continue;
     const top = cells.reduce((a, c) => (h[c]! > h[a]! ? c : a));
-    if (distToBig(top) > 12) volcanoes.push({ cell: top, kind: "ponto-quente" });
+    if (distToBig(top) > L(12)) volcanoes.push({ cell: top, kind: "ponto-quente" });
   }
   // Rios: os mais longos e caudalosos ganham nome (no idioma do povo da nascente).
   const riverNames = new Map<number, string>();
@@ -714,7 +725,7 @@ export function deriveGeography(
       r,
       score: r.cells.length * Math.sqrt(d.flux[r.cells[r.cells.length - 1]!]!),
     }))
-    .filter(({ r }) => r.cells.length >= 10)
+    .filter(({ r }) => r.cells.length >= L(10))
     .sort((a, b) => b.score - a.score)
     .slice(0, 60)
     .forEach(({ k, r }) => riverNames.set(k, `Rio ${nameAt(r.cells[0]!, 26)}`));

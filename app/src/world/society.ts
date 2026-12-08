@@ -2,6 +2,7 @@ import { hashSeed, rng } from "./geom";
 import { makeMarkovNamer, NAME_BASES } from "./names";
 import { deriveGeography, FEATURE_KINDS, type Geography } from "./geography";
 import {
+  CPD,
   cellOf,
   COLS,
   dCol,
@@ -267,7 +268,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
       const own = map.burgs.filter((b) => d.owner[cellOf(b.x, b.y)] === k);
       const cap = own.find((b) => b.id === s.capital);
       if (!cap) return;
-      const want = Math.max(1, Math.min(own.length, Math.round(area[k]! / 260)));
+      const want = Math.max(1, Math.min(own.length, Math.round(area[k]! / (260 * CPD * CPD))));
       const seats = [cap];
       while (seats.length < want) {
         let best = null;
@@ -280,7 +281,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
             best = b;
           }
         }
-        if (!best || bestD < 3) break;
+        if (!best || bestD < 3 * CPD) break;
         seats.push(best);
       }
       const form = PROVINCE_FORM[s.form ?? "Reino"] ?? "Condado";
@@ -409,9 +410,9 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     const pick = <T>(a: readonly T[]) => a[Math.floor(mr() * a.length)]!;
     const landCells: number[] = [];
     for (let i = 0; i < n; i++) if (d.land[i]) landCells.push(i);
-    const scale = Math.max(0.5, Math.min(1.2, landCells.length / 11000));
+    const scale = Math.max(0.5, Math.min(1.2, landCells.length / (11000 * CPD * CPD)));
     const taken: number[] = [];
-    const freeAt = (c: number, r = 3) =>
+    const freeAt = (c: number, r = 3 * CPD) =>
       !taken.some(
         (t) => Math.hypot(dCol(t % COLS, c % COLS), ((t / COLS) | 0) - ((c / COLS) | 0)) < r,
       );
@@ -439,7 +440,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     const volcanoes: number[] = [];
     for (const v of [...geography.volcanoes].sort(() => mr() - 0.5)) {
       const c = v.cell;
-      if (volcanoes.length >= quota(9) || !freeAt(c, 6)) continue;
+      if (volcanoes.length >= quota(9) || !freeAt(c, 6 * CPD)) continue;
       volcanoes.push(c);
       const active = mr() < 0.45;
       add(
@@ -458,7 +459,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     for (const v of volcanoes) {
       const near = neighbours(v)
         .flatMap(([j]) => neighbours(j).map(([k]) => k))
-        .filter((k) => d.land[k] && freeAt(k, 2));
+        .filter((k) => d.land[k] && freeAt(k, 2 * CPD));
       if (!near.length || mr() < 0.35) continue;
       const c = pick(near);
       add(
@@ -472,7 +473,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     const falls = landCells
       .filter((c) => {
         const t = d.down[c]!;
-        return d.flux[c]! >= d.riverMin && t >= 0 && d.land[t] && h[c]! - h[t]! >= 5;
+        return d.flux[c]! >= d.riverMin && t >= 0 && d.land[t] && (h[c]! - h[t]!) * CPD >= 5;
       })
       .sort((a, b) => h[b]! - h[d.down[b]!]! - (h[a]! - h[d.down[a]!]!));
     let nFalls = 0;
@@ -517,7 +518,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     let nRuins = 0;
     for (const c of shuffled) {
       if (nRuins >= quota(7)) break;
-      if (d.biome[c] === 11 || nearBurg(c, 4) || !freeAt(c, 5) || mr() > 0.05) continue;
+      if (d.biome[c] === 11 || nearBurg(c, 4 * CPD) || !freeAt(c, 5 * CPD) || mr() > 0.05) continue;
       nRuins++;
       add(
         "ruinas",
@@ -534,7 +535,8 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     let nLights = 0;
     for (const b of [...map.burgs].sort(() => mr() - 0.5)) {
       const c = cellOf(b.x, b.y);
-      if (nLights >= quota(6) || d.oceanDist[c]! > 1 || !freeAt(c, 4) || mr() > 0.5) continue;
+      if (nLights >= quota(6) || d.oceanDist[c]! > CPD || !freeAt(c, 4 * CPD) || mr() > 0.5)
+        continue;
       nLights++;
       add(
         "farol",
@@ -559,7 +561,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     let nInns = 0;
     for (const r of [...d.roads].sort(() => mr() - 0.5)) {
       if (nInns >= quota(8) || !INNS.length) break;
-      if (r.type === "trilha" || r.type === "maritima" || r.cells.length < 10) continue;
+      if (r.type === "trilha" || r.type === "maritima" || r.cells.length < 10 * CPD) continue;
       const c = r.cells[Math.floor(r.cells.length / 2)]!;
       if (!d.land[c] || nearBurg(c, 2.5) || !freeAt(c)) continue;
       nInns++;
@@ -609,7 +611,7 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
     for (const c of shuffled) {
       if (nBattles >= quota(4)) break;
       const o = d.owner[c]!;
-      if (o < 0 || !freeAt(c, 4) || mr() > 0.3) continue;
+      if (o < 0 || !freeAt(c, 4 * CPD) || mr() > 0.3) continue;
       const other = neighbours(c).find(([j]) => d.owner[j]! >= 0 && d.owner[j] !== o);
       if (!other) continue;
       nBattles++;

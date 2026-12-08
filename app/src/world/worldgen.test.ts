@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   COLS,
+  CPD,
   DEFAULT_OPTIONS,
   deriveWorld,
   generateWorld,
@@ -12,6 +13,9 @@ import {
 } from "./worldgen";
 import { KeyValueFs, MemoryStore } from "../platform/kvFs";
 import { readWorldMap, writeWorldMap } from "../state/worldMap";
+
+// Gerar um planeta inteiro (720 × 360 células) leva alguns segundos.
+vi.setConfig({ testTimeout: 60000 });
 
 const opts = (seed: number) => ({ ...DEFAULT_OPTIONS, seed });
 
@@ -35,13 +39,13 @@ describe("mapa-múndi", () => {
         if (m.heights[y * COLS + x]! < SEA) continue;
         land++;
         // entre 50° e 70° N (onde ficariam a Sibéria e o Canadá)
-        if (y >= 20 && y < 40) highNorth++;
+        if (y >= 20 * CPD && y < 40 * CPD) highNorth++;
       }
     expect(land / (COLS * ROWS)).toBeCloseTo(0.29, 2);
     expect(highNorth).toBeGreaterThan(COLS * 2);
     // Nunca menor que a Terra.
-    expect(kmPerCell({ options: { ...m.options, size: 0.5 } })).toBeCloseTo(111.32, 1);
-    expect(kmPerCell({ options: { ...m.options, size: 2 } })).toBeCloseTo(222.64, 1);
+    expect(kmPerCell({ options: { ...m.options, size: 0.5 } })).toBeCloseTo(111.32 / CPD, 1);
+    expect(kmPerCell({ options: { ...m.options, size: 2 } })).toBeCloseTo(222.64 / CPD, 1);
     expect(
       parseWorld(serializeWorld({ ...m, options: { ...m.options, size: 2 } }))!.options.size,
     ).toBe(2);
@@ -63,7 +67,7 @@ describe("mapa-múndi", () => {
       expect(d.land[c]).toBe(1);
       expect(d.owner[c]).toBe(k);
     });
-    expect(ms).toBeLessThan(3000);
+    expect(ms).toBeLessThan(8000);
   });
 
   it("grava e lê de volta, e recusa arquivos estranhos", async () => {
@@ -132,9 +136,9 @@ describe("rios e portos", () => {
       const c = Math.floor(b.y) * COLS + Math.floor(b.x);
       if (info.elements.has("porto")) {
         ports++;
-        expect(d.oceanDist[c]).toBeLessThanOrEqual(2);
+        expect(d.oceanDist[c]).toBeLessThanOrEqual(2 * CPD);
       }
-      if (d.oceanDist[c]! > 2) expect(info.type).not.toBe("Porto");
+      if (d.oceanDist[c]! > 2 * CPD) expect(info.type).not.toBe("Porto");
     }
     expect(ports).toBeGreaterThan(0);
   });
@@ -214,7 +218,7 @@ describe("planeta inteiro", () => {
     };
     const m = parseWorld(JSON.stringify(old))!;
     expect(m.heights.length).toBe(COLS * ROWS);
-    expect(m.burgs[0]).toMatchObject({ x: 180, y: 90 });
+    expect(m.burgs[0]).toMatchObject({ x: COLS / 2, y: ROWS / 2 });
     expect(m.routes![0]!.points[1]).toEqual([COLS, ROWS]);
   });
 
@@ -254,11 +258,11 @@ describe("mapa plano sem cortes", () => {
       for (let y = 0; y < ROWS; y++)
         for (let x = 0; x < COLS; x++) {
           if (m.heights[y * COLS + x]! < SEA) continue;
-          if (y > ROWS - 20) south++;
-          if (y < 20) north++;
+          if (y > ROWS - 20 * CPD) south++;
+          if (y < 20 * CPD) north++;
         }
-      expect(south).toBeGreaterThan(COLS * 5);
-      expect(north).toBeGreaterThan(20);
+      expect(south).toBeGreaterThan(COLS * 5 * CPD);
+      expect(north).toBeGreaterThan(20 * CPD * CPD);
     }
   }, 60000);
 });

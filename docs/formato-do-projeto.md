@@ -710,8 +710,8 @@ biomas, rios, fronteiras e estradas são recalculados ao abrir (`world/worldgen.
 | --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `format`        | número | Sempre `1`                                                                                                                                                                                                                                                                           |
 | `name`          | string | Nome do mundo                                                                                                                                                                                                                                                                        |
-| `cols`          | número | Colunas da grade (360: 1° de longitude cada)                                                                                                                                                                                                                                         |
-| `rows`          | número | Linhas da grade (180: 1° de latitude cada, do polo norte ao sul)                                                                                                                                                                                                                     |
+| `cols`          | número | Colunas da grade (720: meio grau de longitude cada)                                                                                                                                                                                                                                  |
+| `rows`          | número | Linhas da grade (360: meio grau de latitude cada, do polo norte ao sul)                                                                                                                                                                                                              |
 | `options`       | objeto | Opções usadas para gerar: `seed`, `template` (`terra`/`continentes`/`ilhas`/`pangeia`), `land` (0,15 a 0,6), `states`, `burgs`, `polar` (terras nos polos), `era`, `size` (tamanho do planeta em relação à Terra: 1,5, 2 ou 3; ausente = igual à Terra)                              |
 | `heights`       | string | Altura de cada célula (0 a 255; 128 ou mais é terra), linha por linha, em base64                                                                                                                                                                                                     |
 | `burgs`         | array  | Cidades: `id`, `name`, `x`, `y` (em células) e, opcional, `noteId` (o lugar do Mundo ligado)                                                                                                                                                                                         |
@@ -725,7 +725,7 @@ biomas, rios, fronteiras e estradas são recalculados ao abrir (`world/worldgen.
 | `climate`       | objeto | Opcional ("Configurar mundo"): `equator`, `northPole`, `southPole` (°C ao nível do mar), `precipitation` (% da chuva da Terra) e `winds` (6 direções em graus da bússola, para onde sopra o vento em cada faixa de 30°, de 90°N a 90°S). Sem ele, vale o clima da Terra              |
 | `views`         | array  | Opcional. Vistas salvas (até 30): `name` (até 60 caracteres), `mode` (o estilo do mapa) e `layers` (nome da camada → ligada ou não)                                                                                                                                                  |
 
-Ao abrir, um arquivo da grade antiga (320×200, só uma região) é convertido para o planeta (as alturas são reamostradas e as posições, escaladas); outro tamanho ou formato é ignorado (como se não houvesse mapa); cidades
+Ao abrir, um arquivo de grade antiga (360×180, 1° por célula, ou 320×200, só uma região) é convertido para a grade atual (as alturas são reamostradas e as posições, escaladas); outro tamanho ou formato é ignorado (como se não houvesse mapa); cidades
 fora da grade e estados cuja capital não existe são descartados. No sync, segue a regra dos outros
 arquivos de `.talia/`.
 
@@ -733,6 +733,6 @@ arquivos de `.talia/`.
 
 Cópias que o app pode refazer a qualquer momento; apagar a pasta não perde nada. Hoje guarda a
 imagem nítida do mapa-múndi de cada estilo: `mapa-nitido-<estilo>.img` (WebP do planeta inteiro,
-16 pixels por célula) e `mapa-nitido-<estilo>.json` (`{ "key": "..." }`, hash do que entra na
+8 pixels por célula) e `mapa-nitido-<estilo>.json` (`{ "key": "..." }`, hash do que entra na
 imagem daquele estilo). Ao abrir o mapa, se a chave bate, a imagem é usada sem assar de novo. Não
 vai para o Drive.

@@ -4,6 +4,7 @@ import type { Society } from "./society";
 import {
   cellOf,
   COLS,
+  CPD,
   dCol,
   ROWS,
   SEA,
@@ -239,8 +240,9 @@ export function computeEconomy({
     let moist = 0;
     let lake = false;
     let river = false;
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++) {
+    const R = 2 * CPD;
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) {
         const y = cy + dy;
         if (y < 0 || y >= ROWS) continue;
         const j = y * COLS + wrapCol(cx + dx);
@@ -253,17 +255,17 @@ export function computeEconomy({
         if (FOREST.has(bio)) forest++;
         elev += Math.max(0, (map.heights[j]! - SEA) / 127);
         moist += d.moist[j]!;
-        if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && d.flux[j]! >= d.riverMin) river = true;
+        if (Math.abs(dx) <= CPD && Math.abs(dy) <= CPD && d.flux[j]! >= d.riverMin) river = true;
       }
     n = Math.max(1, n);
     elev /= n;
     moist /= n;
     const tempC = d.tempC[c]!;
-    const coastal = d.oceanDist[c]! <= 1;
+    const coastal = d.oceanDist[c]! <= CPD;
     const pop = population.get(b.id) ?? 1000;
     const big = Math.max(0, Math.log10(pop) - (real ? 4 : 2.5)) / (real ? 2.5 : 2);
     const capital = capitals.has(b.id);
-    const near = society.markers.filter((m) => Math.hypot(dCol(m.x, b.x), m.y - b.y) < 4);
+    const near = society.markers.filter((m) => Math.hypot(dCol(m.x, b.x), m.y - b.y) < 4 * CPD);
     const has = (...types: string[]) => near.filter((m) => types.includes(m.type)).length;
     const ores = near
       .filter((m) => m.type === "mina" || m.type === "mineradora")
@@ -273,7 +275,7 @@ export function computeEconomy({
     for (const r of d.roads)
       if (
         r.type !== "trilha" &&
-        r.cells.some((x) => Math.hypot(dCol(x % COLS, cx), Math.floor(x / COLS) - cy) <= 1.5)
+        r.cells.some((x) => Math.hypot(dCol(x % COLS, cx), Math.floor(x / COLS) - cy) <= 1.5 * CPD)
       )
         roads++;
     const mild = tempC > 4 && tempC < 30 ? 1 : 0.4;
@@ -380,7 +382,7 @@ export function computeEconomy({
       rural += cp;
       const bio = d.biome[i]!;
       cellsN++;
-      if (d.oceanDist[i]! <= 1) coastN++;
+      if (d.oceanDist[i]! <= CPD) coastN++;
       if (bio === 1 || bio === 2 || bio === 10 || bio === 11 || bio === 13) harshN++;
       if (FARM.has(bio)) fertileN++;
       if (FARM.has(bio)) farm += cp;
@@ -416,7 +418,7 @@ export function computeEconomy({
       (coastN / n) * 2.5 +
         (fertileN / n) * 0.8 -
         (harshN / n) * 1.2 +
-        (roadCells / n) * 3 +
+        ((roadCells * CPD) / n) * 3 +
         Math.min(6, mines) * 0.06 +
         h * 0.55,
     );

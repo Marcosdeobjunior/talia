@@ -1371,12 +1371,16 @@ há terra nas latitudes muito altas (onde o plano deforma). No mapa plano, como 
 fica perto dos polos aparece esticado na horizontal, e a sobra acima e abaixo mostra só uma faixa com o nome do polo; para ver os polos sem deformação, use a vista **Polos**. Na primeira vez, escolha o **tipo de
 mundo** (**Como a Terra**, o padrão, Continentes, Arquipélago ou Pangeia), o **tamanho do planeta** (igual à Terra, 40.075 km de volta no equador, ou maior: 1,5×, 2× ou 3×; nunca menor), quanto é **terra** (29% como na Terra), quantos **estados** e
 **cidades**, se há **terras nos polos**, e clique em **Gerar mapa**. Em **Como a Terra**, o app sorteia continentes com a cara dos daqui: um grande bloco no norte com penínsulas ao sul (como a Eurásia), um largo que cruza o equador (como a África), um par ligado de norte a sul do outro lado (como as Américas), um menor no sul (como a Austrália), arquipélagos, mais terra no hemisfério norte, terras até perto de 75° N, um continente gelado no polo sul e mar com uma ilha grande no norte (como a Groenlândia); a forma muda a cada mapa. Em Continentes, o app cria de
-3 a 6 continentes separados por oceano, cada um com penínsulas, golfos e serras junto às bordas
-(como os Andes); com terras nos polos, há um continente gelado no polo sul e uma terra grande com
+3 a 6 continentes separados por oceano, cada um com penínsulas, golfos e costa recortada (baías e
+cabos). O planeta tem **placas tectônicas**: onde a placa de um continente avança sobre o oceano
+sobe uma serra perto da costa (como os Andes); onde dois continentes se chocam, uma cordilheira
+alta no meio da terra (como o Himalaia); onde duas placas de oceano se encontram, um arco de ilhas
+(como o Japão). A grade tem meio grau por célula: o planeta continua do mesmo tamanho em km, com
+o dobro de detalhe (mapas antigos são convertidos ao abrir); com terras nos polos, há um continente gelado no polo sul e uma terra grande com
 ilhas no norte (no mapa plano, como em todo mapa-múndi, elas aparecem esticadas; no globo, no
 tamanho real). O app cria continentes com relevo, clima e **biomas**
-(desertos, savanas, florestas, taiga, tundra, geleiras, pântanos, montanhas), **rios** que
-descem até o mar, **estados** com fronteiras a partir das capitais, **cidades** (com nomes
+(desertos, savanas, florestas, taiga, tundra, geleiras, pântanos, montanhas), **rios** longos que
+descem desde perto da nascente (finos no começo, mais largos com os afluentes) até o mar, **estados** com fronteiras a partir das capitais, **cidades** (com nomes
 inventados) e **estradas** entre elas.
 
 - **Zoom e tela cheia:** o zoom aparece em % no canto (100% = o planeta inteiro, sem rolagem). Em

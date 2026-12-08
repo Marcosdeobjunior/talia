@@ -44,6 +44,7 @@ import {
   BIOMES,
   cellOf,
   COLS,
+  CPD,
   DEFAULT_OPTIONS,
   deriveWorld,
   generateWorld,
@@ -222,7 +223,9 @@ export function WorldMapView({ session }: { session: Session }) {
   return <WorldEditor key={session.root} session={session} map={map} focusBurg={focusBurg} />;
 }
 
-/** Menor zoom em que o planeta cobre a área inteira. */
+/** Maior zoom (pixels por célula): 60 px por grau, com a grade de 2 células por grau. */
+const MAX_S = 30;
+
 /** "Reino de Faia", "Império de Goura", "República de Seel"… */
 function fullStateName(s: WorldState) {
   return `${s.form ?? "Reino"} de ${s.name}`;
@@ -580,7 +583,7 @@ function WorldEditor({
   const [size, setSize] = useState({ w: 0, h: 0 });
   // tela = mapa * s + (x, y). O mapa plano sempre cobre a área toda e não passa
   // das bordas do planeta (sem faixas vazias nem rolagem infinita).
-  const [rawView, setViewT] = useState({ s: 3, x: 0, y: 0 });
+  const [rawView, setViewT] = useState({ s: 3 / CPD, x: 0, y: 0 });
   const view = useMemo(() => clampView(rawView, size), [rawView, size]);
   const fitted = useRef(false);
   // Vista e tamanho atuais, para as animações (fora do render).
@@ -1034,7 +1037,8 @@ function WorldEditor({
       selectedRoad: selected?.kind === "road" ? selected.id : null,
       draft: tool === "rota" ? draft : null,
       highlight,
-      brush: painterTool && brushAt ? { ...brushAt, r: brush, core: BRUSH_CORE * hard } : null,
+      brush:
+        painterTool && brushAt ? { ...brushAt, r: brush * CPD, core: BRUSH_CORE * hard } : null,
       furniture: true,
       compassY: showMini ? 238 : 100,
       single: true,
@@ -1273,14 +1277,14 @@ function WorldEditor({
   const routeAt = (x: number, y: number) => vectors.routes.find((r) => near(r.points, x, y));
   /** Estrada gerada (rodovia ou estrada) sob o clique: só quando o traço aparece bem. */
   const roadAt = (x: number, y: number) =>
-    view.s > 2 && layers.estradas
+    view.s * CPD > 2 && layers.estradas
       ? vectors.namedRoads.find((r) => near(r.points, x, y))
       : undefined;
 
   const paint = (h: Uint8Array, x: number, y: number, level?: number) =>
     // No globo o pincel é medido na esfera (perto dos polos, o círculo da grade
     // plana viraria uma faixa fina fora do lugar).
-    paintTerrain(h, x, y, brush, brushKind, strength, level, !!globePt.current, hard);
+    paintTerrain(h, x, y, brush * CPD, brushKind, strength, level, !!globePt.current, hard);
 
   const drag = useRef<{
     x: number;
@@ -1307,7 +1311,7 @@ function WorldEditor({
   );
   /** Junta a área de uma pincelada em (x, y) ao trecho a redesenhar. */
   const grow = (p: NonNullable<typeof painting.current>, x: number, y: number) => {
-    const f = brushFootprint(x, y, brush, !!globePt.current);
+    const f = brushFootprint(x, y, brush * CPD, !!globePt.current);
     const g = { x0: f.x0, x1: f.x1, y0: f.y0, y1: f.y1 + 1 };
     p.box = unionBox(p.box, g);
     p.all = unionBox(p.all, g);
@@ -1672,7 +1676,7 @@ function WorldEditor({
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     const f = Math.exp(-Math.max(-160, Math.min(160, dy)) * (e.ctrlKey ? 0.01 : 0.0024));
     const running = anim.current?.kind === "roda";
-    w.target = Math.max(fitScale(size), Math.min(40, (running ? w.target : view.s) * f));
+    w.target = Math.max(fitScale(size), Math.min(MAX_S, (running ? w.target : view.s) * f));
     if (running) return;
     stopAnim();
     let cur = viewRef.current;
@@ -1699,7 +1703,7 @@ function WorldEditor({
   }, []);
   /** Botões + e −: aproxima ou afasta do centro, com animação. */
   const zoomAt = (f: number) => {
-    const s = Math.max(fitScale(size), Math.min(40, view.s * f));
+    const s = Math.max(fitScale(size), Math.min(MAX_S, view.s * f));
     flyTo((size.w / 2 - view.x) / view.s, (size.h / 2 - view.y) / view.s, s, 320);
   };
   const fit = () => flyTo(COLS / 2, ROWS / 2, fitScale(size), 500);
@@ -1708,7 +1712,7 @@ function WorldEditor({
   const goTo = (label: string) => {
     const pl = globePlaces.find((q) => q.label.toLowerCase() === label.trim().toLowerCase());
     if (!pl) return;
-    const s = Math.max(view.s, Math.min(14, fitScale(size) * 5));
+    const s = Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5));
     flyTo(pl.x, pl.y, s);
   };
 
@@ -1873,7 +1877,7 @@ function WorldEditor({
             riverNames={society.geography.riverNames}
             places={globePlaces}
             editTool={tool === "mover" || tool === "rota" ? null : tool}
-            brush={painterTool ? brush : undefined}
+            brush={painterTool ? brush * CPD : undefined}
             brushCore={BRUSH_CORE * hard}
             onEdit={(phase, x, y, e) => {
               globePt.current = [x, y];
@@ -3072,7 +3076,7 @@ function WorldEditor({
                                   flyTo(
                                     t.x,
                                     t.y,
-                                    Math.max(view.s, Math.min(14, fitScale(size) * 5)),
+                                    Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5)),
                                   )
                                 }
                               >

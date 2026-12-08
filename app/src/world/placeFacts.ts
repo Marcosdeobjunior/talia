@@ -1,4 +1,4 @@
-import { BIOMES, cellOf, COLS, ROWS, type Derived, type WorldMap } from "./worldgen";
+import { BIOMES, cellOf, COLS, CPD, ROWS, type Derived, type WorldMap } from "./worldgen";
 import { bigNumber, cellPopulation, settlementInfo } from "./settlement";
 
 /*
@@ -80,8 +80,8 @@ export function placeFacts(
     const cells: number[] = [];
     const cx = c % COLS;
     const cy = Math.floor(c / COLS);
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -CPD; dy <= CPD; dy++)
+      for (let dx = -CPD; dx <= CPD; dx++) {
         const y = cy + dy;
         if (y >= 0 && y < ROWS) cells.push(y * COLS + ((cx + dx + COLS) % COLS));
       }

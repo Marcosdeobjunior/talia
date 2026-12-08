@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   cellOf,
   COLS,
@@ -11,6 +11,9 @@ import {
 import { deriveSociety } from "./society";
 import { generateVillage } from "./village";
 import { insidePoly } from "./geom";
+
+// Gerar um planeta inteiro (720 × 360 células) leva alguns segundos.
+vi.setConfig({ testTimeout: 60000 });
 
 describe("hidrologia", () => {
   it("lagos ficam em depressões, têm saída ou são salgados, e nenhuma cidade fica dentro", () => {

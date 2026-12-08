@@ -1,4 +1,4 @@
-import { cellOf, COLS, ROWS, SEA, wrapCol, type WorldMap } from "./worldgen";
+import { cellOf, COLS, CPD, ROWS, SEA, wrapCol, type WorldMap } from "./worldgen";
 
 /*
  * Pincéis do modo "Editar terreno". Mexem só nas alturas; rios, lagos, biomas,
@@ -263,7 +263,7 @@ export function settleOnLand(map: WorldMap, heights: Uint8Array): WorldMap {
     if (heights[c]! >= SEA) return [x, y];
     const cx = c % COLS;
     const cy = Math.floor(c / COLS);
-    for (let r = 1; r <= 12; r++) {
+    for (let r = 1; r <= 12 * CPD; r++) {
       let best: [number, number] | null = null;
       let bd = Infinity;
       for (let dy = -r; dy <= r; dy++)

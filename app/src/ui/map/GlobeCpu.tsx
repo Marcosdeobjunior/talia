@@ -1,7 +1,7 @@
 import type { Marker } from "../../world/society";
 import type { GeoFeature } from "../../world/geography";
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
-import { COLS, ROWS, type Derived, type WorldMap } from "../../world/worldgen";
+import { COLS, CPD, ROWS, type Derived, type WorldMap } from "../../world/worldgen";
 import type { buildVectors } from "../../world/worldRender";
 import { drawWorld, type BurgMeta, type DrawOptions } from "./worldDraw";
 
@@ -12,7 +12,7 @@ import { drawWorld, type BurgMeta, type DrawOptions } from "./worldDraw";
  * cidades são projetados por cima, só no lado visível.
  */
 
-const TEX = 4; // pixels de textura por célula
+const TEX = 4 / CPD; // pixels de textura por célula (4 por grau)
 const DEG = Math.PI / 180;
 
 /** Célula (x, y) → longitude/latitude em radianos. */

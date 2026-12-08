@@ -1,3 +1,4 @@
+import { leadingEdge, makePlates, plateUplift } from "./tectonics";
 import { rng } from "./geom";
 import { makeMarkovNamer, NAME_BASES } from "./names";
 
@@ -11,12 +12,19 @@ import { makeMarkovNamer, NAME_BASES } from "./names";
  * relevo ou mudar uma capital refaz rios e fronteiras na hora.
  */
 
-/** Planeta inteiro em projeção equirretangular: 1 célula = 1° de longitude e de latitude. */
-export const COLS = 360;
-export const ROWS = 180;
-/** Grade antiga (só uma região), convertida ao abrir. */
-const OLD_COLS = 320;
-const OLD_ROWS = 200;
+/**
+ * Planeta inteiro em projeção equirretangular: 1 célula = ½° de longitude e de
+ * latitude (CPD células por grau).
+ */
+export const COLS = 720;
+export const ROWS = 360;
+/** Células por grau. Distâncias e raios em células são escritos como `n * CPD`. */
+export const CPD = COLS / 360;
+/** Grades antigas, convertidas ao abrir: só uma região (320×200) e 1 célula por grau (360×180). */
+const OLD_GRIDS: [number, number][] = [
+  [320, 200],
+  [360, 180],
+];
 
 /** Coluna com volta ao mundo (a longitude dá a volta). */
 export const wrapCol = (x: number) => ((x % COLS) + COLS) % COLS;
@@ -51,7 +59,7 @@ export interface WorldOptions {
   polar?: boolean;
   /**
    * Tamanho do planeta em relação à Terra (1 = 40 075 km no equador). Nunca
-   * menor que a Terra: a grade continua 360×180, cada célula fica maior.
+   * menor que a Terra: a grade continua a mesma, cada célula fica maior.
    */
   size?: number;
 }
@@ -64,9 +72,9 @@ export const PLANET_SIZES: { value: number; label: string }[] = [
   { value: 3, label: "3× a Terra" },
 ];
 
-/** Quilômetros por célula (1° de longitude no equador). */
+/** Quilômetros por célula no equador (40 075 km / COLS, vezes o tamanho do planeta). */
 export const kmPerCell = (map: { options: WorldOptions }) =>
-  111.32 * Math.max(1, map.options.size ?? 1);
+  (40075 / COLS) * Math.max(1, map.options.size ?? 1);
 
 export type Era = "fantasia" | "atual";
 export const ERAS: { value: Era; label: string; hint: string }[] = [
@@ -415,8 +423,8 @@ function makeNoise3(rand: () => number) {
 }
 
 /** Largura real de uma célula em cada linha (encolhe perto dos polos): cos(latitude). */
-const ROW_COS = Array.from({ length: 180 }, (_, y) =>
-  Math.max(0.12, Math.cos(Math.PI / 2 - ((y + 0.5) / 180) * Math.PI)),
+const ROW_COS = Array.from({ length: ROWS }, (_, y) =>
+  Math.max(0.12, Math.cos(Math.PI / 2 - ((y + 0.5) / ROWS) * Math.PI)),
 );
 /** Comprimento de um passo entre células vizinhas, medido sobre a esfera. */
 export const stepLen = (dx: number, dy: number, y: number) => Math.hypot(dx * ROW_COS[y]!, dy);
@@ -629,7 +637,33 @@ function earthLikePieces(rand: () => number): Piece[][] {
   return [eurasia, africa, americaN, americaS, australia, ...islands];
 }
 
-function generateHeights(o: WorldOptions): Uint8Array {
+/** Média móvel (caixa de raio `r`) nas duas direções, dando a volta no 180°. */
+function blur(a: Float32Array, r: number) {
+  const tmp = new Float32Array(a.length);
+  const k = 2 * r + 1;
+  for (let y = 0; y < ROWS; y++) {
+    let sum = 0;
+    for (let dx = -r; dx <= r; dx++) sum += a[y * COLS + wrapCol(dx)]!;
+    for (let x = 0; x < COLS; x++) {
+      tmp[y * COLS + x] = sum / k;
+      sum += a[y * COLS + wrapCol(x + r + 1)]! - a[y * COLS + wrapCol(x - r)]!;
+    }
+  }
+  for (let x = 0; x < COLS; x++)
+    for (let y = 0; y < ROWS; y++) {
+      let sum = 0;
+      let n = 0;
+      for (let dy = -r; dy <= r; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= ROWS) continue;
+        sum += tmp[ny * COLS + x]!;
+        n++;
+      }
+      a[y * COLS + x] = sum / n;
+    }
+}
+
+export function generateHeights(o: WorldOptions): Uint8Array {
   const rand = rng(o.seed);
   const between = (a: number, b: number) => a + rand() * (b - a);
   const aspect = COLS / ROWS; // 2: o planeta tem o dobro de largura que altura
@@ -727,6 +761,33 @@ function generateHeights(o: WorldOptions): Uint8Array {
     p: cellOnSphere(((b.lon + 180) / 360) * COLS, ((90 - b.lat) / 180) * ROWS),
     r: b.r,
   }));
+  // Placas tectônicas: uma por continente (pelo centro e alcance dos pedaços dele),
+  // mais as oceânicas. Cordilheiras e arcos de ilhas nascem nas fronteiras.
+  const continentSeeds: { p: [number, number, number]; r: number }[] = [];
+  if (o.template !== "ilhas") {
+    const ids = new Set(centers.map((c) => c.id));
+    for (const id of ids) {
+      const parts = centers.filter((c) => c.id === id);
+      const sum = [0, 0, 0];
+      for (const c of parts) for (let k = 0; k < 3; k++) sum[k]! += c.p[k]! * c.r;
+      const l = Math.hypot(sum[0]!, sum[1]!, sum[2]!) || 1;
+      const p: [number, number, number] = [sum[0]! / l, sum[1]! / l, sum[2]! / l];
+      const r = Math.max(
+        ...parts.map(
+          (c) =>
+            Math.acos(Math.max(-1, Math.min(1, p[0] * c.p[0] + p[1] * c.p[1] + p[2] * c.p[2]))) /
+              Math.PI +
+            c.r,
+        ),
+      );
+      continentSeeds.push({ p, r });
+    }
+    for (const b of polarCenters) continentSeeds.push({ p: b.p, r: b.r });
+  }
+  const plates = makePlates(rand, continentSeeds);
+  const plateOf = new Uint8Array(COLS * ROWS);
+  const ridgeOf = new Float32Array(COLS * ROWS);
+  const plateHit = { plate: 0 };
   // Deformação do espaço (domain warping): bordas irregulares, penínsulas e golfos.
   const o4 = [o2[0] + 11.7, o2[1] + 5.3, o2[2] + 23.9] as const;
   const polarMask = new Float32Array(COLS * ROWS);
@@ -735,14 +796,19 @@ function generateHeights(o: WorldOptions): Uint8Array {
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const [px, py, pz] = cellOnSphere(x + 0.5, y + 0.5);
-      const wa = continents ? 0.3 : 0.22;
+      const wa = continents ? 0.38 : 0.24;
       const qx = px + wa * noise3(px * 1.9 + o4[0], py * 1.9 + o4[1], pz * 1.9 + o4[2], 3);
       const qy = py + wa * noise3(px * 1.9 + o4[1], py * 1.9 + o4[2], pz * 1.9 + o4[0], 3);
       const qz = pz + wa * noise3(px * 1.9 + o4[2], py * 1.9 + o4[0], pz * 1.9 + o4[1], 3);
-      const ql = Math.hypot(qx, qy, qz) || 1;
-      const wx = qx / ql;
-      const wy = qy / ql;
-      const wz = qz / ql;
+      // Segunda deformação, mais fina: cabos, baías e penínsulas pequenas.
+      const fa = continents ? 0.07 : 0.05;
+      const rx = qx + fa * noise3(qx * 7 + o4[1], qy * 7 + o4[0], qz * 7 + o4[2], 3);
+      const ry = qy + fa * noise3(qx * 7 + o4[2], qy * 7 + o4[1], qz * 7 + o4[0], 3);
+      const rz = qz + fa * noise3(qx * 7 + o4[0], qy * 7 + o4[2], qz * 7 + o4[1], 3);
+      const ql = Math.hypot(rx, ry, rz) || 1;
+      const wx = rx / ql;
+      const wy = ry / ql;
+      const wz = rz / ql;
       let mask = 0;
       let m1 = -Infinity;
       let m2 = -Infinity;
@@ -776,17 +842,33 @@ function generateHeights(o: WorldOptions): Uint8Array {
           m2 = m1;
           m1 = v;
         } else if (v > m2) m2 = v;
-      const n = noise3(px * 1.05 + o1[0], py * 1.05 + o1[1], pz * 1.05 + o1[2]);
-      const ridge = 1 - Math.abs(noise3(px * 1.6 + o2[0], py * 1.6 + o2[1], pz * 1.6 + o2[2], 4));
-      // Serras junto às bordas dos continentes (como os Andes e as Rochosas) e
-      // interiores mais planos; o resto do relevo vem do ruído em cristas.
+      // Oitavas até ~2° (a grade tem meio grau): costa recortada e relevo com textura.
+      const n = noise3(px * 1.05 + o1[0], py * 1.05 + o1[1], pz * 1.05 + o1[2], 8);
+      const ridge = 1 - Math.abs(noise3(px * 1.6 + o2[0], py * 1.6 + o2[1], pz * 1.6 + o2[2], 7));
+      // Cristas finas (multifractal em cristas): o recorte de picos e vales das serras.
+      let rug = 0;
+      for (let k = 0, f = 5, a = 0.5; k < 4; k++, f *= 2.1, a *= 0.5) {
+        const v = 1 - Math.abs(noise3(px * f + o2[1], py * f + o2[2], pz * f + o2[0], 1));
+        rug += v * v * a;
+      }
+      rug /= 0.9375;
+      // Cordilheiras nas bordas das placas que se chocam (cristas do ruído dão a
+      // forma das serras e vales); interiores mais planos, com morros esparsos.
       const edgeBand = Math.exp(-(((mask - 0.18) / 0.16) ** 2));
-      const relief = ridge * ridge * (0.08 + 0.3 * edgeBand);
+      const up = plateUplift(plates, [wx, wy, wz], plateHit);
+      // (fossas e riftes não cortam a terra: só aprofundam o mar e a beira dele)
+      const tect =
+        up > 0
+          ? up * (0.15 + 0.4 * ridge + 0.6 * rug) * 0.55
+          : up * 0.3 * Math.max(0, 1 - mask * 3);
+      const relief = ridge * ridge * (0.07 + 0.1 * edgeBand) + tect;
       const i = y * COLS + x;
+      plateOf[i] = plateHit.plate;
+      ridgeOf[i] = 0.35 * ridge + 0.65 * rug;
       if (continents) {
         // Oceano entre continentes: onde dois centros "puxam" quase igual, afunda.
         const gap = Math.max(0, 1 - (m1 - m2) / 0.35);
-        plain[i] = earth ? mask * 0.95 + n * 0.16 + relief * 0.85 : mask * 0.75 + n * 0.3 + relief;
+        plain[i] = earth ? mask * 0.95 + n * 0.2 + relief * 0.85 : mask * 0.72 + n * 0.38 + relief;
         raw[i] = plain[i]! - gap * gap * (earth ? 0.3 : 0.45);
       } else {
         raw[i] = mask * 0.55 + n * 0.5 + relief;
@@ -797,6 +879,87 @@ function generateHeights(o: WorldOptions): Uint8Array {
         raw[i] = Math.max(raw[i]!, polarLand);
         plain[i] = Math.max(plain[i]!, polarLand);
       }
+    }
+  }
+  // Serras costeiras: na costa que é a frente de uma placa continental (ela
+  // avança sobre o oceano), sobe uma cordilheira a alguns graus do mar.
+  {
+    const sorted0 = Float32Array.from(raw).sort();
+    const t0 =
+      sorted0[Math.floor((1 - Math.min(0.6, Math.max(0.15, o.land))) * (sorted0.length - 1))]!;
+    // Distância (em células) até o mar, ou até a terra para as células de mar.
+    const distTo = (from: (v: number) => boolean) => {
+      const dist = new Float32Array(COLS * ROWS).fill(Infinity);
+      const queue: number[] = [];
+      for (let i = 0; i < raw.length; i++)
+        if (from(raw[i]!)) {
+          dist[i] = 0;
+          queue.push(i);
+        }
+      for (let q = 0; q < queue.length; q++) {
+        const i = queue[q]!;
+        const x = i % COLS;
+        const y = (i / COLS) | 0;
+        for (const [dx, dy] of N8) {
+          const ny = y + dy;
+          if (ny < 0 || ny >= ROWS) continue;
+          const j = ny * COLS + wrapCol(x + dx);
+          const nd = dist[i]! + (dx && dy ? 1.414 : 1);
+          if (dist[j]! <= nd + 1e-6) continue;
+          dist[j] = nd;
+          queue.push(j);
+        }
+      }
+      return dist;
+    };
+    const dist = distTo((v) => v < t0);
+    const seaDist = distTo((v) => v >= t0);
+    // Costa recortada: perto da linha da costa (dos dois lados), um ruído fino
+    // abre baías e estuários e estica cabos e penínsulas. Só ali, para não
+    // criar lagos no interior nem ilhas no meio do oceano.
+    const band = 5 * CPD;
+    const o5 = [o1[2] + 3.1, o1[0] + 9.7, o1[1] + 1.3] as const;
+    for (let i = 0; i < raw.length; i++) {
+      const d = Math.min(dist[i]!, seaDist[i]!);
+      if (d > band) continue;
+      const [px, py, pz] = cellOnSphere((i % COLS) + 0.5, ((i / COLS) | 0) + 0.5);
+      const c = noise3(px * 6 + o5[0], py * 6 + o5[1], pz * 6 + o5[2], 4);
+      const k = 1 - d / band;
+      // (para dentro da terra, mais fraco: baías, não lagoas espalhadas)
+      raw[i]! += c * 0.22 * (dist[i]! > 0 && c < 0 ? k * k * k : k);
+    }
+    // Direção do mar: a distância (suavizada) diminui rumo à costa.
+    const coast = new Float32Array(COLS * ROWS);
+    const R = 3 * CPD;
+    const reach = 9 * CPD;
+    for (let y = 0; y < ROWS; y++)
+      for (let x = 0; x < COLS; x++) {
+        const i = y * COLS + x;
+        const d = dist[i]!;
+        if (d === 0 || d > reach) continue;
+        const pl = plates[plateOf[i]!];
+        if (!pl?.continental) continue;
+        const at = (dx: number, dy: number) => {
+          const ny = Math.max(0, Math.min(ROWS - 1, y + dy));
+          return Math.min(reach + R, dist[ny * COLS + wrapCol(x + dx)]!);
+        };
+        const gx = (at(-R, 0) - at(R, 0)) / ROW_COS[y]!;
+        const gy = at(0, -R) - at(0, R);
+        const g = Math.hypot(gx, gy);
+        if (g < 1e-6) continue;
+        const lead = leadingEdge(pl, cellOnSphere(x + 0.5, y + 0.5), gx / g, gy / g);
+        if (lead <= 0) continue;
+        const band = Math.exp(-(((d - 3.5 * CPD) / (2.5 * CPD)) ** 2));
+        coast[i] = lead * band;
+      }
+    // Suaviza (a distância pela grade deixa degraus) e soma com as cristas do ruído.
+    blur(coast, CPD);
+    blur(coast, CPD);
+    for (let i = 0; i < raw.length; i++) {
+      if (coast[i]! < 0.01) continue;
+      const up = coast[i]! * (0.25 + 0.75 * ridgeOf[i]!) * 0.85;
+      raw[i]! += up;
+      plain[i]! += up;
     }
   }
   // No mapa plano tudo precisa caber inteiro: gira o planeta para que a borda
@@ -812,7 +975,7 @@ function generateHeights(o: WorldOptions): Uint8Array {
     let bestSum = Infinity;
     for (let x = 0; x < COLS; x++) {
       let sum = 0;
-      for (let k = -12; k <= 12; k++) sum += colLand[wrapCol(x + k)]!;
+      for (let k = -12 * CPD; k <= 12 * CPD; k++) sum += colLand[wrapCol(x + k)]!;
       if (sum < bestSum) {
         bestSum = sum;
         bestX = x;
@@ -857,7 +1020,7 @@ function generateHeights(o: WorldOptions): Uint8Array {
         const polar = smooth((lat - limit) / 24) * (1 - keep);
         const edge = Math.min(x + 0.5, COLS - x - 0.5);
         const side =
-          smooth(1 - (edge - 2) / (10 + w * 5 + w2 * 2)) *
+          smooth(1 - (edge / CPD - 2) / (10 + w * 5 + w2 * 2)) *
           (polarOn && lat > 60 ? 1 - smooth((lat - 60) / 8) : 1);
         // Mais um pouco de detalhe miúdo em toda costa (recortes, cabos e baías).
         raw[y * COLS + x]! -= Math.max(polar, side) * 1.0 - w2 * 0.12;
@@ -888,7 +1051,7 @@ function generateHeights(o: WorldOptions): Uint8Array {
     for (let x = 0; x < COLS; x++) {
       const edge = Math.min(x + 0.5, COLS - x - 0.5);
       // Com terras polares, a borda de 180° pode cortar só o continente do polo.
-      const seam = polarOn && lat > 62 ? 0 : Math.max(0, 1 - edge / 3);
+      const seam = polarOn && lat > 62 ? 0 : Math.max(0, 1 - edge / (3 * CPD));
       const f = Math.max(polar, seam);
       if (f <= 0) continue;
       const i = y * COLS + x;
@@ -927,12 +1090,12 @@ function placeCultures(o: WorldOptions, d: Derived, heights: Uint8Array): Cultur
   for (let i = 0; i < n; i++) {
     if (!d.land[i] || d.biome[i] === 11 || d.biome[i] === 13) continue;
     // Centros de povos: clima bom, mas também no interior (não só na costa).
-    const inland = Math.min(1, d.oceanDist[i]! / 8);
+    const inland = Math.min(1, d.oceanDist[i]! / (8 * CPD));
     cand.push({ i, s: d.moist[i]! * 0.4 + d.temp[i]! * 0.4 + inland * 0.4 + rand() * 0.6 });
   }
   cand.sort((a, b) => b.s - a.s);
   const count = Math.max(4, Math.min(12, o.states + 3));
-  const spacing = Math.max(18, Math.sqrt(cand.length / count) * 1.1);
+  const spacing = Math.max(18 * CPD, Math.sqrt(cand.length / count) * 1.1);
   const centers: number[] = [];
   for (const { i } of cand) {
     if (centers.length >= count) break;
@@ -954,9 +1117,9 @@ function placeCultures(o: WorldOptions, d: Derived, heights: Uint8Array): Cultur
     const b = d.biome[i]!;
     const tc = d.tempC[i]!;
     const type: CultureType =
-      d.oceanDist[i]! <= 1 && rand() < 0.45
+      d.oceanDist[i]! <= CPD && rand() < 0.45
         ? "navegante"
-        : d.coastDist[i]! <= 1 && !d.ocean[i]
+        : d.coastDist[i]! <= CPD && !d.ocean[i]
           ? "lacustre"
           : (heights[i]! - SEA) / 127 > 0.42
             ? "montanhes"
@@ -964,7 +1127,7 @@ function placeCultures(o: WorldOptions, d: Derived, heights: Uint8Array): Cultur
               ? "ribeirinho"
               : [1, 2, 3, 4].includes(b)
                 ? "nomade"
-                : [5, 6, 7, 8, 9].includes(b) && d.oceanDist[i]! > 2
+                : [5, 6, 7, 8, 9].includes(b) && d.oceanDist[i]! > 2 * CPD
                   ? "cacador"
                   : "generico";
     const base =
@@ -1029,7 +1192,7 @@ export function generateWorld(o: WorldOptions, name = "Mundo", climate?: WorldCl
     }
     const flux = d.flux[i]! / d.riverMin;
     const river = flux >= 1 ? 0.35 + Math.min(0.45, Math.sqrt(flux) * 0.12) : 0;
-    const coast = d.oceanDist[i]! <= 1 ? 0.3 : d.coastDist[i]! <= 1 ? 0.25 : 0;
+    const coast = d.oceanDist[i]! <= CPD ? 0.3 : d.coastDist[i]! <= CPD ? 0.25 : 0;
     const climate = 1 - Math.abs(d.temp[i]! - 0.62) * 1.4;
     scored.push({
       i,
@@ -1038,15 +1201,15 @@ export function generateWorld(o: WorldOptions, name = "Mundo", climate?: WorldCl
         climate * 0.4 +
         river +
         coast -
-        slope / 40 -
+        (slope * CPD) / 40 -
         e * 0.6 +
         rand() * 0.3,
-      inland: d.oceanDist[i]! > 3,
+      inland: d.oceanDist[i]! > 3 * CPD,
     });
   }
   scored.sort((a, b) => b.s - a.s);
   const landCells = scored.length || 1;
-  const capSpacing = Math.max(14, Math.sqrt(landCells / Math.max(1, o.states)) * 0.75);
+  const capSpacing = Math.max(14 * CPD, Math.sqrt(landCells / Math.max(1, o.states)) * 0.75);
   const placed: Burg[] = [];
   const near = (i: number, r: number) =>
     placed.some((b) => Math.hypot(dCol(b.x, i % COLS), b.y - Math.floor(i / COLS)) < r);
@@ -1067,7 +1230,10 @@ export function generateWorld(o: WorldOptions, name = "Mundo", climate?: WorldCl
     capital: b.id,
   }));
   // Demais cidades: pelo menos metade no interior (longe do mar), o resto onde for melhor.
-  const spacing = Math.max(4, Math.min(8, Math.sqrt(landCells / Math.max(1, o.burgs)) * 0.6));
+  const spacing = Math.max(
+    4 * CPD,
+    Math.min(8 * CPD, Math.sqrt(landCells / Math.max(1, o.burgs)) * 0.6),
+  );
   const place = (pool: typeof scored, until: number) => {
     for (const { i } of pool) {
       if (placed.length >= until) break;
@@ -1283,10 +1449,11 @@ function climate(map: WorldMap, land: Uint8Array, fbm: ReturnType<typeof makeNoi
     // Aquecimento de hoje (mais forte perto dos polos): +1,2 °C em relação ao passado.
     const warm = era === "atual" ? 1.2 : 0;
     const lat = Math.abs(90 - ((y + 0.5) / ROWS) * 180);
-    const t = sea + warm * (1 + (lat / 90) * 1.5) - km * 6.5 + fbm(x / 30, y / 30, 3) * 2.5;
+    const t =
+      sea + warm * (1 + (lat / 90) * 1.5) - km * 6.5 + fbm(x / (30 * CPD), y / (30 * CPD), 3) * 2.5;
     tempC[i] = t;
     temp[i] = Math.max(0, Math.min(1, (t + 14) / 42));
-    noise[i] = fbm(x / 9 + 30, y / 9 + 30, 4) * 0.5 + 0.5;
+    noise[i] = fbm(x / (9 * CPD) + 30, y / (9 * CPD) + 30, 4) * 0.5 + 0.5;
   }
 
   // Ventos: cada linha é percorrida no sentido do vento, dando a volta ao mundo
@@ -1312,18 +1479,18 @@ function climate(map: WorldMap, land: Uint8Array, fbm: ReturnType<typeof makeNoi
         const i = y * COLS + x;
         const prev = y * COLS + wrapCol(x - dir);
         if (!land[i]) {
-          hum = Math.min(maxHum, hum + 6); // o ar se recarrega sobre a água
+          hum = Math.min(maxHum, hum + 6 / CPD); // o ar se recarrega sobre a água
           continue;
         }
         const rise = Math.max(0, h[i]! - h[prev]!);
         const e = (h[i]! - SEA) / 127;
         // Chuva normal + chuva de encosta (o ar sobe, esfria e chove).
-        let p = Math.max(hum / 22, 0.5) + rise * (0.12 + e * 1.0);
+        let p = Math.max(hum / 22, 0.5) + rise * CPD * (0.12 + e * 1.0);
         if (e > 0.82) p = hum; // cordilheira muito alta: despeja tudo, passa seco
         p = Math.min(p, hum);
         if (k > COLS) rain[i]! += p; // só a segunda volta conta (o ar já "deu a volta")
         // Parte da chuva volta ao ar (rios, lagos e plantas evaporam): a umidade avança.
-        hum = Math.max(0, hum - p * 0.55);
+        hum = Math.max(0, hum - (p * 0.55) / CPD);
       }
     }
   }
@@ -1331,7 +1498,7 @@ function climate(map: WorldMap, land: Uint8Array, fbm: ReturnType<typeof makeNoi
   const moistRaw = new Float32Array(n);
   for (let i = 0; i < n; i++) moistRaw[i] = rain[i]!;
   let cur = moistRaw;
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 2 * CPD; pass++) {
     const next = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const x = i % COLS;
@@ -1475,7 +1642,7 @@ export function deriveWorld(map: WorldMap): Derived {
           }
         }
       }
-      if (comp.length < 2 || depth < 1 || lakes.length >= 32000) continue;
+      if (comp.length < 2 * CPD || depth < 1 || lakes.length >= 32000) continue;
       if (comp.some((i) => burgAt.has(i))) continue;
       const id = lakes.length;
       for (const i of comp) lakeId[i] = id;
@@ -1618,7 +1785,10 @@ export function deriveWorld(map: WorldMap): Derived {
     .filter((i) => land[i])
     .map((i) => flux[i]!)
     .sort((a, b) => b - a);
-  const riverMin = Math.max(6, landFlux[Math.floor(landFlux.length * 0.035)] ?? 6);
+  const riverMin = Math.max(
+    6 * CPD * CPD,
+    landFlux[Math.floor((landFlux.length * 0.035) / CPD)] ?? 6 * CPD * CPD,
+  );
 
   // Rios: das nascentes até o mar ou um lago (ou até encontrar outro rio). Um rio
   // que sai de um lago começa na margem dele.
@@ -1636,6 +1806,17 @@ export function deriveWorld(map: WorldMap): Derived {
       number,
     ];
   };
+  // Afluente principal de cada célula (o vizinho de cima com mais vazão): o rio
+  // continua desenhado rio acima até bem perto da nascente, mais fino, mesmo
+  // onde a vazão ainda não basta para contar como rio (pontes, umidade…).
+  const mainUp = new Int32Array(n).fill(-1);
+  for (let j = 0; j < n; j++) {
+    const d = down[j]!;
+    if (d < 0 || !land[j]) continue;
+    const u = mainUp[d]!;
+    if (u < 0 || flux[j]! > flux[u]!) mainUp[d] = j;
+  }
+  const headMin = riverMin * 0.3;
   for (const i of order) {
     if (!isRiver(i) || hasUp[i]) continue;
     const cells = [i];
@@ -1646,6 +1827,12 @@ export function deriveWorld(map: WorldMap): Derived {
     let source: [number, number] | undefined;
     for (const lk of lakes)
       if (lk.outlet >= 0 && down[lk.outlet] === i) source = shore(i, lk.outlet);
+    // Rio acima, enquanto houver água bastante (e sem voltar a um rio já traçado).
+    if (!source)
+      for (let u = mainUp[i]!; u >= 0 && flux[u]! >= headMin && !visited[u]; u = mainUp[u]!) {
+        cells.unshift(u);
+        visited[u] = 1;
+      }
     while (down[c]! >= 0) {
       const d = down[c]!;
       if (!land[d]) {
@@ -1695,13 +1882,14 @@ export function deriveWorld(map: WorldMap): Derived {
         const cy = (c / COLS) | 0;
         const big = caps.has(b.id);
         const urban = big ? 1 : 0;
-        for (let dy = -3; dy <= 3; dy++)
-          for (let dx = -3; dx <= 3; dx++) {
+        const R = 3 * CPD;
+        for (let dy = -R; dy <= R; dy++)
+          for (let dx = -R; dx <= R; dx++) {
             const y = cy + dy;
             if (y < 0 || y >= ROWS) continue;
             const j = y * COLS + wrapCol(cx + dx);
             if (!land[j] || biome[j] === 11 || biome[j] === 13) continue;
-            const dist = Math.hypot(dx, dy);
+            const dist = Math.hypot(dx, dy) / CPD;
             if (dist <= urban || j === c) biome[j] = 14;
             else if (biome[j] !== 14 && FARMABLE.has(biome[j]!) && hash(j) < farmP * (1 - dist / 4))
               biome[j] = 15;
@@ -1829,8 +2017,8 @@ export function deriveWorld(map: WorldMap): Derived {
         stepLen(dx, dy, y) *
         (1 +
           terrainCost[biome[j]!]! +
-          Math.max(0, (h[j]! - h[i]!) / 6) +
-          (isRiver(j) && !isRiver(i) ? 1.5 : 0));
+          Math.max(0, ((h[j]! - h[i]!) * CPD) / 6) +
+          (isRiver(j) && !isRiver(i) ? 1.5 * CPD : 0));
       const nc = ci + step;
       if (nc < cost[j]! && nc < maxCost) {
         cost[j] = nc;
@@ -1882,14 +2070,14 @@ export function deriveWorld(map: WorldMap): Derived {
   const roadStep = (i: number, j: number, dx: number, dy: number, y: number) => {
     const len = stepLen(dx, dy, y);
     // Rampa: diferença de altura por distância (em "metros por célula" aproximados).
-    const grade = Math.abs(h[j]! - h[i]!) / Math.max(0.35, len);
+    const grade = (Math.abs(h[j]! - h[i]!) * CPD) / Math.max(0.35, len);
     const e = Math.max(0, (h[j]! - SEA) / 127);
     let k =
       1 + (grade * 0.28) ** 2 + Math.max(0, e - 0.42) * 6 + BIOME_ROAD[biome[j]!]! + rough[j]!;
     if (nearRiver[j] && !river[j]) k *= 0.85; // vale plano ao lado do rio
     if (onRoad[j]) k *= 0.5; // aproveita a estrada que já existe
     let c = len * k;
-    if (river[j] && !river[i]) c += 3 + Math.sqrt(flux[j]! / riverMin) * 2.5; // ponte
+    if (river[j] && !river[i]) c += (3 + Math.sqrt(flux[j]! / riverMin) * 2.5) * CPD; // ponte
     return c;
   };
   // Busca A*/Dijkstra com arrays reaproveitados (um "carimbo" por busca, sem limpar tudo).
@@ -2021,7 +2209,7 @@ export function deriveWorld(map: WorldMap): Derived {
     if (!ca || !cb) continue;
     const from = cellOf(ca.x, ca.y);
     const to = cellOf(cb.x, cb.y);
-    const path = findPath(from, (c) => c === to, 4000, to);
+    const path = findPath(from, (c) => c === to, 4000 * CPD, to);
     if (path)
       addRoad(
         path,
@@ -2038,7 +2226,7 @@ export function deriveWorld(map: WorldMap): Derived {
     const cap = byId.get(map.states[k]!.capital);
     if (!cap) continue;
     const to = cellOf(cap.x, cap.y);
-    const path = findPath(c, (x) => x === to || onRoad[x] === 2, 3000, to);
+    const path = findPath(c, (x) => x === to || onRoad[x] === 2, 3000 * CPD, to);
     if (path && path.length > 1)
       addRoad(
         path,
@@ -2054,7 +2242,7 @@ export function deriveWorld(map: WorldMap): Derived {
   for (const b of map.burgs) {
     const from = cellOf(b.x, b.y);
     if (!land[from]) continue;
-    const path = findPath(from, (c) => c !== from && burgCells.has(c), 45);
+    const path = findPath(from, (c) => c !== from && burgCells.has(c), 45 * CPD);
     if (!path) continue;
     const other = burgCells.get(path[path.length - 1]!)!;
     const key = [b.id, other.id].sort().join("|");
@@ -2078,7 +2266,7 @@ export function deriveWorld(map: WorldMap): Derived {
     for (let k = 1; k < r.points.length; k++) {
       const a = cellOf(...r.points[k - 1]!);
       const b = cellOf(...r.points[k]!);
-      const path = land[a] && land[b] ? findPath(a, (c) => c === b, 6000, b) : null;
+      const path = land[a] && land[b] ? findPath(a, (c) => c === b, 6000 * CPD, b) : null;
       if (path)
         for (const c of fill(path).slice(1, -1))
           pts.push([(c % COLS) + 0.5, Math.floor(c / COLS) + 0.5]);
@@ -2186,14 +2374,17 @@ export function parseWorld(raw: string): WorldMap | null {
   try {
     const d = JSON.parse(raw) as Record<string, unknown>;
     if (d.format !== 1 || typeof d.heights !== "string") return null;
-    // Mapas antigos (só uma região, 320×200) são esticados para o planeta (360×180).
-    const old = d.cols === OLD_COLS && d.rows === OLD_ROWS;
-    if (!old && (d.cols !== COLS || d.rows !== ROWS)) return null;
+    // Grades antigas (uma região 320×200, ou 1 célula por grau) são reamostradas
+    // para a grade de agora; as posições acompanham.
+    const grid = OLD_GRIDS.find(([w, h]) => d.cols === w && d.rows === h) ?? [COLS, ROWS];
+    if (d.cols !== grid[0] || d.rows !== grid[1]) return null;
+    const [gw, gh] = grid;
+    const old = gw !== COLS || gh !== ROWS;
     const stored = fromBase64(d.heights);
-    if (stored.length !== (old ? OLD_COLS * OLD_ROWS : COLS * ROWS)) return null;
-    const heights = old ? resample(stored, OLD_COLS, OLD_ROWS) : stored;
-    const sx = old ? COLS / OLD_COLS : 1;
-    const sy = old ? ROWS / OLD_ROWS : 1;
+    if (stored.length !== gw * gh) return null;
+    const heights = old ? resample(stored, gw, gh) : stored;
+    const sx = COLS / gw;
+    const sy = ROWS / gh;
     const o = (d.options ?? {}) as Record<string, unknown>;
     const options: WorldOptions = {
       seed: (num(o.seed) ?? 1) >>> 0,
@@ -2292,7 +2483,8 @@ export function parseWorld(raw: string): WorldMap | null {
       const mx = num(m.x);
       const my = num(m.y);
       const id = str(m.id, 64);
-      if (!id || mx === null || my === null || mx < 0 || my < 0 || mx > COLS || my > ROWS) continue;
+      if (!id || mx === null || my === null || mx < 0 || my < 0 || mx * sx > COLS || my * sy > ROWS)
+        continue;
       const icon = str(m.icon, 16);
       markers.push({
         id,
