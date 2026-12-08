@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
@@ -28,6 +29,11 @@ export default defineConfig(({ mode }) => {
       // App de desktop: os arquivos são lidos do disco, não baixados; o principal
       // passa de 500 kB (editor, mundo) sem pesar na abertura.
       chunkSizeWarningLimit: 1600,
+    },
+    test: {
+      // Gerar um planeta inteiro (720 × 360 células) leva alguns segundos, mais
+      // ainda nas máquinas do CI: o limite padrão de 5 s não basta.
+      testTimeout: 60000,
     },
   };
 });
