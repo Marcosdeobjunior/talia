@@ -304,7 +304,7 @@ interface VaultFs {
 Caminhos são sempre relativos à raiz do projeto e usam `/`.
 
 `Platform` acrescenta: `kind`, `chooseNewVaultRoot(nome, perto?)`, `chooseFolder?()` (só desktop),
-`chooseLibrary?()` e `listLibrary?(root)` (o cofre, só desktop), `knownVaults()`, `rememberVault()`, `forgetVault()`, `fs(root)`, `saveFile(nome, bytes, filtro)`,
+`knownVaults()`, `rememberVault()`, `forgetVault()`, `fs(root)`, `saveFile(nome, bytes, filtro)`,
 `openFile(root, path)` e `onClose?(beforeClose)` (só desktop).
 
 | Aspecto           | Desktop (`desktop.ts`)                                 | Navegador (`browser.ts`)                                                                                          |
@@ -1156,7 +1156,6 @@ em texto. `root` é sempre um caminho absoluto e `path`/`from`/`to` são relativ
 | `vault_write_bytes` | corpo binário; cabeçalhos `x-root`, `x-path` | `()`                                           | Cabeçalhos com `encodeURIComponent`; gravação atômica                                                       |
 | `vault_exists`      | `root`, `path`                               | `bool`                                         | Arquivo ou pasta                                                                                            |
 | `vault_list`        | `root`, `path`                               | `string[]`                                     | Só arquivos (não pastas) direto na pasta, em ordem; `[]` se a pasta não existe                              |
-| `library_list`      | `root`                                       | `string[]` (raízes absolutas)                  | Livros do cofre: a própria pasta, se for projeto, e as subpastas diretas com `.talia/project.json`; ignora atalhos |
 | `vault_walk`        | `root`                                       | `{ path, size, mtime }[]`                      | Todos os arquivos, caminhos com `/`, `mtime` em ms; ignora `*.talia-tmp`; em ordem                          |
 | `vault_rename`      | `root`, `from`, `to`                         | `()`                                           | Recusa se o destino existe; cria as pastas do destino                                                       |
 | `vault_rename_root` | `root`, `name`                               | `string` (raiz nova)                           | Renomeia a própria pasta do projeto no mesmo lugar; só projetos; nunca por cima; nome simples               |
@@ -1315,7 +1314,6 @@ Chaves no `localStorage` do WebView (por computador, não vão para o projeto ne
 | -------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `talia.recentVaults`       | Lista de `VaultRef` (desktop, até 12)                                                                           |
 | `talia.lastVault`          | Raiz do último projeto aberto                                                                                   |
-| `talia.library`            | Pasta do cofre (desktop): a tela inicial lista os livros dela                                                   |
 | `talia.activeFolder`       | Pasta ativa da tela inicial (o app abre no Início com ela selecionada)                                          |
 | `talia.settings`           | `theme`, `minimap`, `minimapPos`, `minimapMentions`, `collapsed`, `collapsedChapters`, `syncEvery`, `textStyle` |
 | `talia.theme`              | Formato antigo (só o tema), lido na migração                                                                    |

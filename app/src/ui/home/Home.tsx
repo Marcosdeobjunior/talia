@@ -32,8 +32,6 @@ export function Home() {
   const openVault = useApp((s) => s.openVault);
   const createTestBook = useApp((s) => s.createTestBook);
   const openExistingFolder = useApp((s) => s.openExistingFolder);
-  const library = useApp((s) => s.library);
-  const chooseLibrary = useApp((s) => s.chooseLibrary);
   const folderToConvert = useApp((s) => s.folderToConvert);
   const createVaultInFolder = useApp((s) => s.createVaultInFolder);
   const cancelFolderToConvert = useApp((s) => s.cancelFolderToConvert);
@@ -130,8 +128,6 @@ export function Home() {
               : undefined
           }
           onOpenFolder={() => void openExistingFolder()}
-          library={library}
-          onChooseLibrary={() => void chooseLibrary()}
           onSettings={() => setSettings("geral")}
           onMusicSettings={() => setSettings("musica")}
         />
