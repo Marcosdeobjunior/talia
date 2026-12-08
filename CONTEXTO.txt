@@ -1,6 +1,6 @@
 CONTEXTO DO PROJETO TÁLIA — leia isto primeiro ao retomar o trabalho
 =====================================================================
-(Atualizado em 2026-12-07. Cole este arquivo numa conversa nova com a IA para dar contexto.
+(Atualizado em 2026-12-08. Cole este arquivo numa conversa nova com a IA para dar contexto.
 Ao terminar uma mudança grande, atualize a seção "ESTADO ATUAL" e a data acima.)
 
 1. O QUE É
@@ -110,7 +110,20 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
 
 8. ESTADO ATUAL (dezembro de 2026)
 ----------------------------------
-- Mais recente (mapa-múndi): grade dobrada para 720×360 (meio grau por célula, constante CPD = 2
+- Mais recente (PR #33): tela inicial sem o botão "Escolher/Trocar cofre" (o conceito de cofre
+  saiu do código, inclusive o comando Rust library_list). Fica só "Abrir projeto"; a lista
+  "Livros" mostra os projetos abertos recentemente; "Novo projeto" sugere a pasta do livro
+  selecionado.
+- CI (PRs #31 e #32): testes do mapa são pesados (planeta 720×360). vite.config.ts define
+  test.testTimeout = 60000 e, no CI, no máximo 2 workers do Vitest (com 3, o Vitest dava
+  "Timeout calling onTaskUpdate" mesmo com todos os testes passando).
+- Instalador do Windows: cada push no main gera o artefato "Talia-Windows" na aba Actions
+  do GitHub (fica 30 dias). Testado pelo usuário: instala e funciona.
+- Versão para navegador: artefato "Tália" no claude.ai (claude.ai/artifact/Lzc3AzRGfa2ai8buHDoFy9),
+  publicado a partir de "pnpm build:preview" (dist-preview/index.html + favicon e music/).
+  Para atualizar, gere o build e republique o index.html nesse artefato. Lá os projetos ficam
+  no navegador e exportar/baixar arquivos não funciona.
+- Mapa-múndi (PR #30): grade dobrada para 720×360 (meio grau por célula, constante CPD = 2
   em world/worldgen.ts); distâncias em km e tamanho dos continentes iguais, com o dobro de
   detalhe; mapas antigos 360×180 são reamostrados ao abrir. Placas tectônicas
   (world/tectonics.ts): serras costeiras na frente das placas continentais, cordilheiras onde
@@ -118,8 +131,7 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
   fino + ruído só na faixa da costa). Rios traçados rio acima até perto da nascente (mainUp).
   Geração ficou mais lenta (~3 s gerar, ~0,8 s derivar; roda em Web Worker).
 - Antes disso: no Mundo, renomear/excluir qualquer nota pelo cartão ou pela ficha; na tela
-  inicial, menu "Livros" (títulos dos projetos abertos recentemente) e "Abrir projeto"
-  (desktop). O antigo "Escolher/Trocar cofre" foi retirado a pedido do usuário.
+  inicial, menu "Livros" com os títulos dos livros.
 - Imagens no livro (PR #28, recuperado do branch friendly-carson): barra da imagem ao passar
   o mouse (25/50/75/100%, Página, ⇤ ↔ ⇥, Legenda) e alça de redimensionar. No .md vira
   "<!-- imagem: 60% direita -->" (ou "página inteira") na linha de cima e a legenda no
