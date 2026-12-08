@@ -105,15 +105,6 @@ export function createDesktopPlatform(): Platform {
       };
     },
 
-    async chooseLibrary() {
-      const root = await open({ directory: true, title: "Escolha a pasta do cofre" });
-      return typeof root === "string" ? root : null;
-    },
-
-    listLibrary(root: string) {
-      return invoke<string[]>("library_list", { root });
-    },
-
     async knownVaults() {
       return readRecent();
     },

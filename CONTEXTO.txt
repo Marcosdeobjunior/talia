@@ -118,9 +118,8 @@ Passo a passo em app/README.md. Nunca commitar credenciais.
   fino + ruído só na faixa da costa). Rios traçados rio acima até perto da nascente (mainUp).
   Geração ficou mais lenta (~3 s gerar, ~0,8 s derivar; roda em Web Worker).
 - Antes disso: no Mundo, renomear/excluir qualquer nota pelo cartão ou pela ficha; na tela
-  inicial, menu "Livros" (títulos) e "Escolher/Trocar cofre" (desktop): o cofre é uma
-  pasta-biblioteca e o menu lista os projetos dentro dela (comando Rust library_list,
-  preferência talia.library).
+  inicial, menu "Livros" (títulos dos projetos abertos recentemente) e "Abrir projeto"
+  (desktop). O antigo "Escolher/Trocar cofre" foi retirado a pedido do usuário.
 - Imagens no livro (PR #28, recuperado do branch friendly-carson): barra da imagem ao passar
   o mouse (25/50/75/100%, Página, ⇤ ↔ ⇥, Legenda) e alça de redimensionar. No .md vira
   "<!-- imagem: 60% direita -->" (ou "página inteira") na linha de cima e a legenda no

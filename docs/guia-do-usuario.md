@@ -108,21 +108,15 @@ O topo e a barra lateral formam uma moldura só. No topo ficam o seu nome (vem d
 o ponto de sincronização (verde: sincronizando com o Drive; vermelho: desligada, sem internet ou
 com erro; passe o mouse para ver o motivo) e o nome da pasta ativa. A barra lateral tem:
 
-- **Início**, **Novo projeto** (abre a janela de criação) e, no app desktop, **Abrir projeto** e
-  **Trocar cofre**;
-- **Livros** — os livros, pelo título. Um clique seleciona; dois cliques abrem. No app desktop,
-  com um **cofre** escolhido, a lista mostra os livros que estão na pasta do cofre (veja abaixo);
-  sem cofre, os projetos abertos recentemente;
+- **Início**, **Novo projeto** (abre a janela de criação) e, no app desktop, **Abrir projeto**
+  (escolha a pasta de um livro; ele entra na lista);
+- **Livros** — os livros abertos recentemente, pelo título. Um clique seleciona; dois cliques abrem;
 - no pé da barra, separados por um traço: **Música** (o player compacto, com o que está tocando e
   os controles; abre para cima) e **Configurações**.
 
 Recolha a barra com o botão no topo dela ou com **Ctrl+\\**; recolhida, ela vira um trilho de ícones.
 
-**Cofre (app desktop):** o cofre é a pasta onde ficam os seus livros (por exemplo, "Documentos/Meus
-livros"), cada livro numa subpasta. **Escolher cofre** / **Trocar cofre** pede essa pasta; a lista
-**Livros** passa a mostrar os projetos que estão nela (e a própria pasta, se ela for um projeto). O
-app lembra o cofre. Para ver livros de outra pasta, troque de cofre. **Novo projeto** sugere criar o
-livro dentro do cofre.
+**Novo projeto**, no app desktop, sugere criar o livro na mesma pasta do livro selecionado.
 
 No centro ficam o livro em 3D do projeto ativo (arraste para girar; clique para abrir a capa e
 folhear o miolo diagramado), os números do projeto, o progresso, a atividade recente e, com uma

@@ -202,43 +202,6 @@ fn list(root: &str, path: &str) -> CmdResult<Vec<String>> {
     Ok(names)
 }
 
-/// Projetos da Tália num "cofre" (uma pasta-biblioteca): a própria pasta, se
-/// for um projeto, e as subpastas diretas que têm `.talia/project.json`.
-/// Atalhos (links simbólicos) são ignorados. Devolve caminhos absolutos.
-fn library_books(root: &str) -> CmdResult<Vec<String>> {
-    let base = PathBuf::from(root);
-    if !base.is_absolute() {
-        return Err("a pasta do cofre precisa ser um caminho absoluto".into());
-    }
-    let is_project = |dir: &Path| dir.join(".talia").join("project.json").is_file();
-    let mut books = vec![];
-    if is_project(&base) {
-        books.push(root.to_string());
-    }
-    let dir = match fs::read_dir(&base) {
-        Ok(d) => d,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(books),
-        Err(e) => return Err(err(e)),
-    };
-    let mut found = vec![];
-    for entry in dir.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_dir() && !kind.is_symlink() && is_project(&entry.path()) {
-            found.push(entry.path().to_string_lossy().into_owned());
-        }
-    }
-    found.sort_by_key(|p| p.to_lowercase());
-    books.extend(found);
-    Ok(books)
-}
-
-#[tauri::command]
-pub async fn library_list(root: String) -> CmdResult<Vec<String>> {
-    library_books(&root)
-}
-
 #[derive(serde::Serialize, PartialEq, Debug)]
 pub struct FileInfo {
     path: String,
@@ -446,23 +409,6 @@ mod tests {
         fs::create_dir_all(dir.join(".talia")).unwrap();
         fs::write(dir.join(".talia/project.json"), "{}").unwrap();
         dir.to_string_lossy().into_owned()
-    }
-
-    #[test]
-    fn lista_os_livros_do_cofre() {
-        let (d, r) = root();
-        let b = project(d.path(), "b-livro");
-        let a = project(d.path(), "A livro");
-        fs::create_dir_all(d.path().join("outra pasta")).unwrap();
-        fs::write(d.path().join("solto.md"), "x").unwrap();
-        assert_eq!(library_books(&r).unwrap(), vec![a, b]);
-        // O próprio cofre sendo um projeto também entra (primeiro).
-        let inner = project(d.path(), "Coleção");
-        project(Path::new(&inner), "Volume 1");
-        let list = library_books(&inner).unwrap();
-        assert_eq!(list[0], inner);
-        assert_eq!(list.len(), 2);
-        assert!(library_books("relativo").is_err());
     }
 
     #[test]
