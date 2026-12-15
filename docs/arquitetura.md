@@ -899,10 +899,16 @@ sai uma versão, o índice local é apagado (`forgetVersionIndex`) e refeito na 
   espelham o caminho dos arquivos. Quando o projeto muda de nome, `ensureFolderTitle` (no começo
   de cada sync do projeto aberto) chama `renameFolder` (`PATCH { name }`) e guarda o nome em
   `sync.json` (`folderTitle`).
-- `list(folderId)` percorre a árvore (BFS) e devolve `caminho → { id, md5Checksum }`.
+- `list(folderId)` percorre a árvore (BFS, as pastas de um mesmo nível consultadas em paralelo) e
+  devolve `caminho → { id, md5Checksum }`.
+- `folderFor` cria as subpastas que faltam; envios simultâneos para a mesma pasta nova esperam a
+  mesma criação (`pendingFolders`), para não duplicar a pasta.
+- Chamadas simultâneas: `runPool` (`src/sync/pool.ts`) com `DRIVE_CONCURRENCY = 6`. O `token()`
+  de `state/sync.ts` junta renovações simultâneas numa só.
 - Envio: até 5 MB em `multipart` (novo) ou `media` (substituir); acima, `resumable`.
 - Remover = `PATCH { trashed: true }` (lixeira do Drive, 30 dias).
-- Erros: 401 → renova o token uma vez; 429, 403 de limite de uso e 5xx → até 3 novas tentativas
+- Erros: 401 → renova o token uma vez (só no 401; as novas tentativas por limite de uso não
+  renovam); 429, 403 de limite de uso e 5xx → até 3 novas tentativas
   com espera de 0,5 s, 1 s, 2 s. Sem rede: `DriveError("Sem conexão com o Google Drive…")`.
 
 ### 11.3 Algoritmo (três vias por MD5)
@@ -942,7 +948,9 @@ flowchart TD
    todos). O `syncNow` fecha o editor do texto ativo se ele estiver em `touchedDocs` e reabre no
    fim.
 5. **`applySync`** roda **inteiro dentro de `serial`** (as gravações do app esperam). Ordem:
-   - todas as ações, exceto `project.json`. Como o plano foi feito antes de pausar as gravações,
+   - todas as ações, exceto `project.json`: `same`, `forget`, `upload`, `download` e
+     `deleteRemote` em paralelo (`runPool`, até 6 por vez); depois `deleteLocal` e `merge`, um por
+     vez, porque mexem na Lixeira (que tem um índice). Como o plano foi feito antes de pausar as gravações,
      antes de um `download` ou `deleteLocal` o MD5 local é conferido de novo (`plan.local`): se o
      arquivo mudou nesse meio-tempo, o `download` vira `merge` e o `deleteLocal` vira `upload`;
    - antes de sobrescrever um `.yjs`, guarda o conteúdo anterior em memória (`previousYdoc`), para
@@ -965,7 +973,7 @@ changed)`), onde `changed` são os textos alterados de cada lado nesta rodada �
      `Y.Doc`) se o `.yjs` chegou ou foi mesclado. Se o `.md` daqui tinha sido editado fora do app
      (difere do `.yjs` anterior e do novo), guarda essa versão na lixeira ("… — editado fora do
      app antes de sincronizar"). Se a junção mudou o nome do arquivo de um texto, encontra o
-     `.md` certo pelo `id` do cabeçalho e move o conteúdo. Envia o que mudou;
+     `.md` certo pelo `id` do cabeçalho e move o conteúdo. Envia o que mudou (em paralelo, no fim);
    - se algo mudou em `versoes/`, apaga o índice local de versões;
    - o novo `base` é o MD5 de tudo que ficou igual nos dois lados; o `cache` perde as entradas
      dos arquivos escritos (o `mtime` mudou).
