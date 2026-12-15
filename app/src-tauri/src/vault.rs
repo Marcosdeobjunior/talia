@@ -70,6 +70,27 @@ fn ensure_real(root: &str, path: &Path) -> CmdResult<()> {
     }
 }
 
+/// Cria a pasta do projeto, se ainda não existe, para a primeira gravação de um
+/// projeto novo (criar ou baixar do Drive). Só cria a última pasta: a pasta de
+/// cima precisa existir, como a que o usuário escolheu na caixa de diálogo.
+fn ensure_root(root: &str) -> CmdResult<()> {
+    let path = Path::new(root);
+    if !path.is_absolute() {
+        return Err("a raiz do vault precisa ser um caminho absoluto".into());
+    }
+    match fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(err(e)),
+    }
+}
+
+/// O caminho de um arquivo que vai ser gravado, criando a pasta do projeto se preciso.
+fn write_path(root: &str, rel: &str) -> CmdResult<PathBuf> {
+    ensure_root(root)?;
+    safe_path(root, rel)
+}
+
 /// `resolve` + `ensure_real`: o caminho de um arquivo que vai ser lido ou alterado.
 fn safe_path(root: &str, rel: &str) -> CmdResult<PathBuf> {
     let p = resolve(root, rel)?;
@@ -291,7 +312,7 @@ pub async fn vault_read_text(root: String, path: String) -> CmdResult<Option<Str
 
 #[tauri::command]
 pub async fn vault_write_text(root: String, path: String, data: String) -> CmdResult<()> {
-    write_atomic(&safe_path(&root, &path)?, data.as_bytes())
+    write_atomic(&write_path(&root, &path)?, data.as_bytes())
 }
 
 #[tauri::command]
@@ -308,7 +329,7 @@ pub async fn vault_write_bytes(request: Request<'_>) -> CmdResult<()> {
     };
     let root = header(&request, "x-root")?;
     let path = header(&request, "x-path")?;
-    write_atomic(&safe_path(&root, &path)?, data)
+    write_atomic(&write_path(&root, &path)?, data)
 }
 
 /// Grava a exportação no caminho escolhido na caixa "Salvar como" (fora do vault).
@@ -409,6 +430,30 @@ mod tests {
         fs::create_dir_all(dir.join(".talia")).unwrap();
         fs::write(dir.join(".talia/project.json"), "{}").unwrap();
         dir.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn grava_numa_pasta_de_projeto_que_ainda_nao_existe() {
+        let (d, _) = root();
+        let novo = d.path().join("livro-novo").to_string_lossy().into_owned();
+        // Sem criar a pasta antes, a verificação de atalhos falhava ("os error 2").
+        assert!(safe_path(&novo, ".talia/project.json").is_err());
+        write_atomic(&write_path(&novo, ".talia/project.json").unwrap(), b"{}").unwrap();
+        assert!(Path::new(&novo).join(".talia/project.json").is_file());
+        // A pasta já existe: continua gravando normalmente.
+        write_atomic(&write_path(&novo, "cena.md").unwrap(), b"oi").unwrap();
+        assert_eq!(
+            fs::read_to_string(Path::new(&novo).join("cena.md")).unwrap(),
+            "oi"
+        );
+    }
+
+    #[test]
+    fn nao_cria_a_pasta_de_cima_do_projeto() {
+        let (d, _) = root();
+        let longe = d.path().join("nao-existe").join("livro");
+        assert!(write_path(&longe.to_string_lossy(), "cena.md").is_err());
+        assert!(!d.path().join("nao-existe").exists());
     }
 
     #[test]
