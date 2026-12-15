@@ -22,6 +22,7 @@ import { forgetVersionIndex } from "../vault/history";
 import { moveToTrash, saveToTrash } from "../vault/trash";
 import { md5 } from "./md5";
 import { mergeProjects } from "./mergeProject";
+import { DRIVE_CONCURRENCY, runPool } from "./pool";
 import { PLOT_FILE, mergePlot, parsePlot, serializePlot } from "../plot/board";
 import type { Drive, RemoteFile } from "./drive";
 
@@ -305,9 +306,10 @@ export async function applySync(
     if (bytes) previousYdoc.set(id, bytes);
   };
 
+  // O plano foi feito antes de pausar as gravações: se o arquivo mudou aqui
+  // nesse meio-tempo, não pode ser sobrescrito nem apagado.
+  const actions: Action[] = [];
   for (const planned of plan.actions) {
-    // O plano foi feito antes de pausar as gravações: se o arquivo mudou aqui
-    // nesse meio-tempo, não pode ser sobrescrito nem apagado.
     let a = planned;
     if (a.kind === "download" || a.kind === "deleteLocal") {
       const now = await fs.readBytes(a.path);
@@ -325,6 +327,17 @@ export async function applySync(
       projectAction = a; // depois de todos os textos
       continue;
     }
+    actions.push(a);
+  }
+  // Envios, downloads e exclusões no Drive (cada um num arquivo diferente) vão
+  // em paralelo; o que mexe na lixeira local (que tem um índice) vai um por vez.
+  const parallel = (a: Action) =>
+    a.kind === "same" ||
+    a.kind === "forget" ||
+    a.kind === "upload" ||
+    a.kind === "download" ||
+    a.kind === "deleteRemote";
+  const runAction = async (a: Action) => {
     switch (a.kind) {
       case "same":
         base[a.path] = a.md5;
@@ -411,7 +424,9 @@ export async function applySync(
         break;
       }
     }
-  }
+  };
+  await runPool(actions.filter(parallel), DRIVE_CONCURRENCY, runAction);
+  for (const a of actions) if (!parallel(a)) await runAction(a);
 
   /** .md por id (lido do cabeçalho), montado só se precisar. */
   let mdById: Map<string, string> | null = null;
@@ -437,6 +452,7 @@ export async function applySync(
    */
   const placeDocs = async (p: Project, regenIds: Set<string>) => {
     const used = new Set(allDocs(p).map((d) => d.path));
+    const uploads: [string, Uint8Array][] = [];
     for (const doc of allDocs(p)) {
       const current = await fs.readText(doc.path);
       const fm = current === null ? null : splitFrontmatter(current);
@@ -468,8 +484,11 @@ export async function applySync(
       const data = new TextEncoder().encode(sceneFile(doc, body));
       if (current !== null && sameBody(current, new TextDecoder().decode(data))) continue;
       await write(doc.path, data);
-      await upload(doc.path, data, remoteIds.get(doc.path));
+      uploads.push([doc.path, data]);
     }
+    await runPool(uploads, DRIVE_CONCURRENCY, ([path, data]) =>
+      upload(path, data, remoteIds.get(path)),
+    );
   };
 
   // Estrutura do projeto, por último.

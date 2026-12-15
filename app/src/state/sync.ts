@@ -102,17 +102,25 @@ function message(err: unknown) {
 export const useSync = create<SyncStore>((set, get) => {
   const desktop = "__TAURI_INTERNALS__" in window;
 
+  /** Renovação em andamento: chamadas simultâneas ao Drive esperam a mesma. */
+  let refreshing: Promise<string> | null = null;
+
   async function token(renew = false): Promise<string> {
     const { client, account } = get();
     if (!client || !account) throw new DriveError("Conecte uma conta Google nas Configurações.");
     if (!renew && access && access.until > Date.now() + 60_000) return access.token;
-    const t = await invoke<Tokens>("google_refresh", {
-      clientId: client.id,
-      clientSecret: client.secret,
-      refreshToken: account.refreshToken,
+    refreshing ??= (async () => {
+      const t = await invoke<Tokens>("google_refresh", {
+        clientId: client.id,
+        clientSecret: client.secret,
+        refreshToken: account.refreshToken,
+      });
+      access = { token: t.access_token, until: Date.now() + t.expires_in * 1000 };
+      return t.access_token;
+    })().finally(() => {
+      refreshing = null;
     });
-    access = { token: t.access_token, until: Date.now() + t.expires_in * 1000 };
-    return t.access_token;
+    return refreshing;
   }
 
   const drive = (): Drive => new GoogleDrive(token);

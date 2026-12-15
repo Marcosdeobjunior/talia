@@ -1,3 +1,5 @@
+import { DRIVE_CONCURRENCY, runPool } from "./pool";
+
 /*
  * Acesso ao Google Drive (API v3) com o token de acesso da conta conectada.
  * Cada projeto fica numa pasta "Tália/<título>" marcada com o id do
@@ -66,6 +68,8 @@ const quote = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'
 export class GoogleDrive implements Drive {
   /** Pastas já conhecidas: "<pasta do projeto>/<caminho>" → id. */
   private folders = new Map<string, string>();
+  /** Pastas sendo procuradas/criadas agora: envios simultâneos não criam a mesma duas vezes. */
+  private pendingFolders = new Map<string, Promise<string>>();
 
   constructor(
     /** Token de acesso; `renew` pede um novo (o atual foi recusado). */
@@ -73,8 +77,13 @@ export class GoogleDrive implements Drive {
     private fetchImpl: Fetch = (...args) => fetch(...args),
   ) {}
 
-  private async request(url: string, init: RequestInit = {}, retry = 0): Promise<Response> {
-    const token = await this.token(retry > 0);
+  private async request(
+    url: string,
+    init: RequestInit = {},
+    retry = 0,
+    renew = false,
+  ): Promise<Response> {
+    const token = await this.token(renew);
     let res: Response;
     try {
       res = await this.fetchImpl(url, {
@@ -86,12 +95,12 @@ export class GoogleDrive implements Drive {
     }
     if (res.ok) return res;
     // Token vencido: renova uma vez. Limite de uso: espera e tenta de novo.
-    if (res.status === 401 && retry === 0) return this.request(url, init, 1);
+    if (res.status === 401 && !renew) return this.request(url, init, retry, true);
     if ((res.status === 429 || res.status === 403 || res.status >= 500) && retry < 3) {
       const text = await res.clone().text();
       if (res.status !== 403 || /rateLimit|userRateLimit/i.test(text)) {
         await new Promise((r) => setTimeout(r, 500 * 2 ** retry));
-        return this.request(url, init, retry + 1);
+        return this.request(url, init, retry + 1, renew);
       }
     }
     const message =
@@ -194,18 +203,30 @@ export class GoogleDrive implements Drive {
 
   async list(folderId: string) {
     const files = new Map<string, RemoteFile>();
-    const queue: [string, string][] = [[folderId, ""]];
-    while (queue.length) {
-      const [id, prefix] = queue.shift()!;
-      for (const f of await this.search(`${quote(id)} in parents and trashed=false`)) {
-        const path = prefix + f.name;
-        if (f.mimeType === FOLDER) {
-          this.folders.set(`${folderId}/${path}`, f.id);
-          queue.push([f.id, path + "/"]);
-        } else if (!files.has(path)) {
-          files.set(path, { id: f.id, path, md5: f.md5Checksum ?? "" });
+    // Uma consulta por pasta, várias pastas do mesmo nível ao mesmo tempo.
+    let level: [string, string][] = [[folderId, ""]];
+    while (level.length) {
+      const found: [string, ApiFile[]][] = level.map(([, prefix]) => [prefix, []]);
+      await runPool(
+        level.map((entry, i) => [entry, i] as const),
+        DRIVE_CONCURRENCY,
+        async ([[id], i]) => {
+          found[i]![1] = await this.search(`${quote(id)} in parents and trashed=false`);
+        },
+      );
+      const next: [string, string][] = [];
+      for (const [prefix, list] of found) {
+        for (const f of list) {
+          const path = prefix + f.name;
+          if (f.mimeType === FOLDER) {
+            this.folders.set(`${folderId}/${path}`, f.id);
+            next.push([f.id, path + "/"]);
+          } else if (!files.has(path)) {
+            files.set(path, { id: f.id, path, md5: f.md5Checksum ?? "" });
+          }
         }
       }
+      level = next;
     }
     return files;
   }
@@ -220,12 +241,21 @@ export class GoogleDrive implements Drive {
       const key = `${folderId}/${sub}`;
       let id = this.folders.get(key);
       if (!id) {
-        const existing = await this.search(
-          `${quote(parent)} in parents and name=${quote(part)} and mimeType=${quote(FOLDER)} and trashed=false`,
-          "id",
-        );
-        id = existing[0]?.id ?? (await this.createFolder(part, parent));
-        this.folders.set(key, id);
+        let pending = this.pendingFolders.get(key);
+        if (!pending) {
+          const inside = parent;
+          pending = (async () => {
+            const existing = await this.search(
+              `${quote(inside)} in parents and name=${quote(part)} and mimeType=${quote(FOLDER)} and trashed=false`,
+              "id",
+            );
+            const found = existing[0]?.id ?? (await this.createFolder(part, inside));
+            this.folders.set(key, found);
+            return found;
+          })().finally(() => this.pendingFolders.delete(key));
+          this.pendingFolders.set(key, pending);
+        }
+        id = await pending;
       }
       parent = id;
     }
