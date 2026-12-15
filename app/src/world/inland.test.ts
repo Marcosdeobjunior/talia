@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { yieldToEvents } from "./testing";
 import { COLS, DEFAULT_OPTIONS, deriveWorld, generateWorld } from "./worldgen";
 
 describe("cidades no interior", () => {
-  it("pelo menos 40% das cidades ficam longe do mar", () => {
+  it("pelo menos 40% das cidades ficam longe do mar", async () => {
     for (const seed of [3, 4, 5]) {
+      await yieldToEvents();
       const m = generateWorld({ ...DEFAULT_OPTIONS, seed });
       const d = deriveWorld(m);
       const inland = m.burgs.filter(

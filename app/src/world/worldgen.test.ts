@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { yieldToEvents } from "./testing";
 import {
   COLS,
   CPD,
@@ -107,8 +108,9 @@ describe("mapa-múndi gravado", () => {
 });
 
 describe("rios e portos", () => {
-  it("rios terminam na costa, sem entrar no mar", () => {
+  it("rios terminam na costa, sem entrar no mar", async () => {
     for (const seed of [5, 6, 7]) {
+      await yieldToEvents();
       const m = generateWorld({ ...DEFAULT_OPTIONS, seed });
       const d = deriveWorld(m);
       for (const r of d.rivers) {
@@ -236,9 +238,10 @@ describe("planeta inteiro", () => {
 });
 
 describe("mapa plano sem cortes", () => {
-  it("nenhum continente cruza a borda de 180° nem chega aos polos", () => {
+  it("nenhum continente cruza a borda de 180° nem chega aos polos", async () => {
     for (const seed of [41, 42, 43]) {
       for (const template of ["continentes", "ilhas", "pangeia"] as const) {
+        await yieldToEvents();
         const m = generateWorld({ ...DEFAULT_OPTIONS, seed, template, polar: false });
         for (let y = 0; y < ROWS; y++) {
           expect(m.heights[y * COLS]!).toBeLessThan(SEA);
@@ -250,8 +253,9 @@ describe("mapa plano sem cortes", () => {
     }
   }, 60000);
 
-  it("com terras polares, há um continente no polo sul e terras no norte", () => {
+  it("com terras polares, há um continente no polo sul e terras no norte", async () => {
     for (const seed of [44, 45]) {
+      await yieldToEvents();
       const m = generateWorld({ ...DEFAULT_OPTIONS, seed, polar: true });
       let south = 0;
       let north = 0;

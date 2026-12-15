@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { yieldToEvents } from "./testing";
 import {
   cellOf,
   COLS,
@@ -16,9 +17,10 @@ import { insidePoly } from "./geom";
 vi.setConfig({ testTimeout: 60000 });
 
 describe("hidrologia", () => {
-  it("lagos ficam em depressões, têm saída ou são salgados, e nenhuma cidade fica dentro", () => {
+  it("lagos ficam em depressões, têm saída ou são salgados, e nenhuma cidade fica dentro", async () => {
     let lakes = 0;
     for (const seed of [11, 12]) {
+      await yieldToEvents();
       const m = generateWorld({ ...DEFAULT_OPTIONS, seed });
       const d = deriveWorld(m);
       lakes += d.lakes.length;
