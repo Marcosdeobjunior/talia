@@ -1223,6 +1223,10 @@ Windows; `dmg`/`app` no Mac; `deb`/`AppImage`/`rpm` no Linux — `targets: "all"
     ser um **link simbólico** e, depois de `canonicalize`, precisa continuar dentro da raiz real
     (a própria pasta do projeto pode ser um atalho, por exemplo dentro do OneDrive). Todos os
     comandos de leitura/escrita usam `safe_path`;
+  - os comandos de escrita usam `write_path`, que antes cria a pasta do projeto se ela ainda não
+    existe (só a última pasta, com `create_dir`; a de cima precisa existir). Sem isso, a primeira
+    gravação de um projeto novo ou baixado do Drive falhava no `canonicalize` da raiz ("os error
+    2" no Windows);
   - `write_atomic` cria o temporário com nome aleatório e `create_new` (nunca abre um arquivo ou
     atalho já existente);
   - `vault_remove` recusa a própria raiz; no navegador, `KeyValueFs` recusa `..`.
