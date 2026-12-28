@@ -1532,7 +1532,11 @@ inventados) e **estradas** entre elas.
   nas bordas.
 - Depois de editar o terreno ou gerar, clima, rios e fronteiras se refazem **em segundo plano**
   (aviso "Refazendo…" no alto); o mapa continua respondendo enquanto isso.
-- **Estilo:** **Satélite** (o padrão: cores naturais, como uma foto do espaço, com neve, gelo marinho nos polos e sombra das serras), **Relevo**, **Altitude** (terra em faixas de altitude e mar em azuis pela profundidade), **Temperatura** (média em °C, do roxo gelado ao vermelho) e **Chuva** (do seco ao muito úmido), com legenda no canto; e **Político** (estados em cores
+- **Estilo:** **Satélite** (o padrão: cores naturais e relevo realista, com serras, neve, praias,
+  águas rasas e gelo nos polos; de perto, na **Fantasia**, aparecem árvores, casas e o castelo das
+  capitais, e na época **Real**, lavouras e quarteirões. A imagem nítida é desenhada aos poucos:
+  depois de gerar ou editar o mapa, a versão simples ou a anterior fica na tela por alguns
+  segundos ou até perto de um minuto, conforme o computador), **Relevo**, **Altitude** (terra em faixas de altitude e mar em azuis pela profundidade), **Temperatura** (média em °C, do roxo gelado ao vermelho) e **Chuva** (do seco ao muito úmido), com legenda no canto; e **Político** (estados em cores
   chapadas, como num atlas), **Culturas**, **Religiões**, **Economia** ou **Riqueza**. **Formações geográficas:** o mapa acha e batiza, no idioma do povo do lugar, cordilheiras,
   planaltos, mesetas, geleiras, desertos (dizendo a causa: subtropical, sombra de chuva, costeiro,
   continental ou polar), ilhas, arquipélagos, penínsulas, cabos, falésias, istmos, baías, golfos,

@@ -155,7 +155,8 @@ app/
                           (fonologia, geração de palavras e afixos), script.ts + glyphs.ts
                           (escritas e símbolos), translate.ts (tradutor rascunho), io.ts (arquivos)
     world/                Mapa-múndi procedural: worldgen.ts (modelo e gerador, .talia/mapa-mundi.json),
-                          worldRender.ts (desenho), terrain.ts (pincéis), geography.ts, society.ts,
+                          worldRender.ts (desenho), realistic.ts + bakeTile.ts (satélite),
+                          terrain.ts (pincéis), geography.ts, society.ts,
                           economy.ts, names.ts (Markov), heraldry.ts, village.ts (mapa local),
                           settlement.ts, projections.ts, measure.ts, placeFacts.ts,
                           worldNotes.ts (mapa ↔ notas de lugar), *Async.ts + *.worker.ts (Web
@@ -543,16 +544,19 @@ direções e bustrofédon).
   sobre `drawHeights` (o fundo do lago espelha a margem, para o contorno cair a meio caminho e não
   ficar retangular); o sombreamento usa `shadeHeights` (lagos cheios até a margem). Fundo
   nítido: quando o mapa assenta (sem pintura nem recálculo), `WorldMapView` assa o planeta inteiro
-  em `PX_HI` (16) pixels por célula com a textura fina (`bakeAsync`, em `world/bakeAsync.ts`:
-  faixas de linhas divididas entre vários Web Workers `world/bake.worker.ts`, que rodam
-  `bakePixels`, a parte de `bakeBase` sem canvas; sem worker, assa na própria linha em pedaços).
+  em `PX_HI` (8) pixels por célula com a textura fina (`bakeAsync`, em `world/bakeAsync.ts`:
+  pedaços divididos entre vários Web Workers `world/bake.worker.ts`, que rodam `bakeTile` — o
+  satélite vai para `renderRealistic`, em blocos quadrados de 512 px; os outros estilos para
+  `bakePixels`, a parte de `bakeBase` sem canvas, em faixas; sem worker, assa na própria linha em
+  pedaços). No satélite, enquanto não há imagem nenhuma, sai antes um rascunho em `PX_DRAFT` (3),
+  e depois de uma mudança a imagem anterior continua na tela até a nova ficar pronta.
   O resultado (`hi`) só entra inteiro e vira o fundo (`sharp`) do plano, do globo, dos polos, do
   atlas e da exportação; até lá vale a imagem comum (`PX`). Pintando, a prévia (`paintBase`) é uma
   cópia do fundo nítido em que só o trecho do pincel é refeito (`bakeBase` com `region`, com
   pixels limitados), e fica depois de soltar até o fundo nítido novo ficar pronto. Além de `PX_HI`
   (`view.s × devicePixelRatio > 1,15 × PX_HI`), `WorldMapView` assa só o trecho visível na
-  resolução da tela (`bakeAsync` com prioridade alta, margem de 40%) e troca quando está pronto
-  inteiro; `drawWorld` desenha esse trecho (`detail`) por cima. O globo (`ui/map/GlobeView.tsx`) tem
+  resolução da tela (`bakeAsync` com prioridade alta; margem de 40% e até 8 milhões de pixels,
+  20% e 4 milhões no satélite) e troca quando está pronto inteiro; `drawWorld` desenha esse trecho (`detail`) por cima. O globo (`ui/map/GlobeView.tsx`) tem
   duas texturas do planeta (`TEX` = 6 e `PX_HI`, se `MAX_TEXTURE_SIZE` deixar) e usa a nítida
   quando o zoom passa de 1,15 × `TEX` (a comum de longe, sem serrilhado); além de `PX_HI`, quando
   o giro para, assa o trecho visível (prop `bakeAsync`), desenha costa, rios e fronteiras nele com
@@ -584,13 +588,21 @@ direções e bustrofédon).
   plana. Vulcões (marcadores) só em arcos (pico de serra costeira com mar fundo perto) e pontos
   quentes (ilhas pequenas longe dos continentes). `featureAt` dá a formação de cada célula (texto ao
   passar o mouse); os nomes são desenhados por `drawWorld` na camada "geografia".
-- Visual do mapa: o estilo padrão é `satelite`; nos estilos naturais o sombreamento é por luz de
+- Satélite (`world/realistic.ts`, `renderRealistic`): desenho procedural por pixel, no jeito dos
+  motores de jogo, sobre os mesmos dados do gerador (o mapa salvo não muda). Ruído periódico na
+  longitude e margem em volta de cada bloco (os blocos emendam, inclusive em 180°), costa
+  recortada só perto das costas da grade, cristas e ravinas nas serras, sombra projetada e
+  oclusão, materiais por temperatura e umidade, lagos e rasos do mar, e gelo marinho. A partir de
+  `DETAIL_RES` (14 px por célula) planta árvores, casas e o castelo das capitais (fantasia) ou
+  quarteirões (época atual), que também tem lavouras. Rios, estradas e nomes continuam vetoriais
+  (`drawWorld`); o desenho só cava os vales e garante chão sob cidades e estradas.
+- Visual do mapa: o estilo padrão é `satelite`; em relevo e biomas o sombreamento é por luz de
   Lambert (sol baixo no noroeste + luz do céu) sobre o gradiente do relevo. `drawWorld` recebe
-  `style`: no satélite a costa é uma linha clara fina; os rios são desenhados em três passadas
-  (margem, água, brilho nos largos). Ícones dos marcadores em `ui/map/mapIcons.tsx` (caminhos SVG 24×24
+  `style`: no satélite não há linha de costa (o desenho já tem praia e raso) e os rios são mais
+  finos, em duas passadas; nos outros, três (margem, água, brilho nos largos). Ícones dos marcadores em `ui/map/mapIcons.tsx` (caminhos SVG 24×24
   usados como `Path2D` no canvas e como `<svg>` na interface, com a cor da categoria).
-- Resolução: imagem do planeta com `PX = 4` pixels por célula; o detalhe de perto começa a
-  1,15 × `PX` (até 40 px por célula); o globo usa textura de `TEX = 6` e o detalhe a 1,15 × `TEX`
+- Resolução: imagem rápida do planeta com `PX = 2` pixels por célula; o detalhe de perto começa a
+  1,15 × `PX_HI` (até 40 px por célula); o globo usa textura de `TEX = 6` e o detalhe a 1,15 × `TEX`
   (até 6 milhões de pixels). `setBakeTexture` (0 a 2, escolhido na tela e lembrado em
   `talia.mapa.textura`) dá a força do grão do terreno. O globo desenha os marcadores por cima
   (`drawMarkerGlyph`, o mesmo do plano) e recebe o `style`. Terreno: pincéis `vulcao`, `ilha`,
@@ -608,8 +620,8 @@ direções e bustrofédon).
   centro para fora e enviado à placa a cada 6 blocos. Rios (`riverPieces`): Catmull-Rom pelos
   centros das células e o campo de meandros `warpPoint`/`meanderAt` (só da posição, então
   afluentes, estradas e pontes, que usam o mesmo campo, continuam encostados).
-- Estilos de dados em `bakeBase`: `satelite` (cores naturais por bioma, rocha, neve e frio),
-  `altitude` (faixas de altitude e batimetria), `temperatura` (`tempC`) e `chuva` (`moist`), sem a
+- Estilos de dados em `bakeBase`: `satelite` (versão simples, só na imagem rápida e na prévia
+  da pintura), `altitude` (faixas de altitude e batimetria), `temperatura` (`tempC`) e `chuva` (`moist`), sem a
   cor dos estados por cima; gelo marinho abaixo de −2 °C em satélite, biomas e relevo. Legenda em
   `ui/map/MapLegend.tsx`. Vista dos polos em `ui/map/PolarView.tsx`: projeção azimutal equidistante amostrada
   da imagem do planeta (do polo até 30°); no plano, a sobra além do polo é só uma faixa com o nome.
