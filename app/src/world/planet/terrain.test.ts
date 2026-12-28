@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cellOfDir } from "./cube";
-import { bakePlanet, type PlanetInput, type PlanetTextures } from "./terrain";
+import { cellToDir } from "./grid";
+import { bakePlanet, keepCitiesDry, type PlanetInput, type PlanetTextures } from "./terrain";
 
 const cols = 72;
 const rows = 36;
@@ -38,7 +39,6 @@ function world(extra: Partial<PlanetInput> = {}): PlanetInput {
         ],
       },
     ],
-    cities: [[20.4, 22.5]],
     ...extra,
   };
 }
@@ -82,8 +82,13 @@ describe("texturas do planeta", () => {
     expect(same / total).toBeGreaterThan(0.93);
   });
 
-  it("a cidade no litoral fica em terra", () => {
-    expect(full.height[at(20.4, 22.5, n)]).toBeGreaterThan(0);
+  it("põe em terra firme a cidade que caiu na água", () => {
+    const k = at(8, 18, n);
+    const dir = cellToDir(8, 18, cols, rows);
+    const dry = keepCitiesDry(full.height, n, [dir]);
+    expect(dry[k]).toBeGreaterThan(0);
+    expect(full.height[k]).toBeLessThan(0);
+    expect(keepCitiesDry(dry, n, [dir])).toBe(dry);
   });
 
   it("ergue a serra acima da planície", () => {
@@ -126,9 +131,9 @@ describe("texturas do planeta", () => {
   });
 
   it("aceita um mundo sem rios, sem lagos, sem cidades ou só de mar", () => {
-    const bare = bake(world({ rivers: [], cities: [], lake: new Uint8Array(cols * rows) }))[1]!;
+    const bare = bake(world({ rivers: [], lake: new Uint8Array(cols * rows) }))[1]!;
     expect(bare.height.every(Number.isFinite)).toBe(true);
-    const sea = bake(world({ elevation: new Float32Array(cols * rows).fill(60), cities: [] }))[1]!;
+    const sea = bake(world({ elevation: new Float32Array(cols * rows).fill(60) }))[1]!;
     expect(sea.height.every((v) => v < 0)).toBe(true);
   });
 });

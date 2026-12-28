@@ -17,7 +17,7 @@ const VERSION = 5;
 const fileOf = (mode: string) => `${CACHE_DIR}/mapa-nitido-${mode}`;
 
 /** FNV-1a de 32 bits, dois resumos com sementes diferentes (64 bits ao todo). */
-function hasher() {
+export function hasher() {
   let a = 0x811c9dc5;
   let b = 0x01000193 ^ 0x5bd1e995;
   const byte = (v: number) => {

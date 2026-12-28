@@ -26,8 +26,6 @@ export interface PlanetInput {
   lake: Uint8Array;
   /** Rios como linhas, da nascente à foz, em células. */
   rivers: { points: [number, number][]; width: number }[];
-  /** Cidades (em células): ficam sempre em terra. */
-  cities: [number, number][];
 }
 
 export interface PlanetTextures {
@@ -172,12 +170,6 @@ function finish(input: PlanetInput, r: Relief): Float32Array {
       );
     }
   }
-  // as cidades ficam em terra firme, mesmo com o litoral recortado
-  for (const [cx, cy] of input.cities) {
-    const [x, y, z] = cellToDir(cx, cy, input.cols, input.rows);
-    const c = cellOfDir(x, y, z, n);
-    for (const j of [c, ...r.nb.subarray(c * 8, c * 8 + 8)]) out[j] = Math.max(out[j]!, 0.004);
-  }
   return out;
 }
 
@@ -289,4 +281,40 @@ export function bakePlanet(
       clouds: sky.clouds,
     });
   }
+}
+
+/**
+ * As cidades ficam em terra firme, mesmo com o litoral recortado. À parte do
+ * relevo, para criar uma cidade não obrigar a refazer o planeta. Devolve o
+ * mesmo vetor quando nada muda.
+ */
+export function keepCitiesDry(
+  height: Float32Array,
+  n: number,
+  cities: readonly (readonly [number, number, number])[],
+): Float32Array {
+  let out = height;
+  const step = 2 / n;
+  for (const [x, y, z] of cities) {
+    // dois eixos tangentes à esfera no ponto
+    const l = Math.hypot(x, z) || 1;
+    const ex = z / l;
+    const ez = -x / l;
+    const nx = y * ez;
+    const ny = z * ex - x * ez;
+    const nz = -y * ex;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const k = cellOfDir(
+          x + (ex * i + nx * j) * step,
+          y + ny * j * step,
+          z + (ez * i + nz * j) * step,
+          n,
+        );
+        if (out[k]! >= 0.004) continue;
+        if (out === height) out = height.slice();
+        out[k] = 0.004;
+      }
+  }
+  return out;
 }
