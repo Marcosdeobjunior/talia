@@ -1,9 +1,10 @@
 /*
- * Web Worker: assa os pixels do fundo do mapa (bakePixels) fora da linha da
+ * Web Worker: assa os pixels do fundo do mapa (bakeTile) fora da linha da
  * interface. Recebe os dados do mundo uma vez por versão e depois só os trechos.
  */
-import { bakePixels, setBakeTexture, type BaseRegion, type PolarSpec } from "./worldRender";
 import type { BakeInput } from "./bakeAsync";
+import { bakeTile } from "./bakeTile";
+import type { BaseRegion, PolarSpec } from "./worldRender";
 
 const inputs = new Map<number, BakeInput>();
 
@@ -31,16 +32,6 @@ self.onmessage = (e: MessageEvent<Msg>) => {
     self.postMessage({ id: m.id, missing: true });
     return;
   }
-  setBakeTexture(input.texture);
-  const { data, W, H } = bakePixels(
-    input.map,
-    input.d,
-    input.mode,
-    input.states,
-    m.res,
-    input.faith,
-    m.region,
-    m.polar,
-  );
+  const { data, W, H } = bakeTile(input, m.res, m.region, m.polar);
   (self as unknown as Worker).postMessage({ id: m.id, data, W, H }, [data.buffer]);
 };

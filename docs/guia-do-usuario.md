@@ -1486,9 +1486,16 @@ inventados) e **estradas** entre elas.
   aproxima e **⟳** faz o planeta girar sozinho; nomes de reinos e cidades aparecem no lado
   visível, com luz, atmosfera e as linhas de latitude e longitude. Clicar numa cidade abre o
   **Editar povoado**; num reino, seleciona o reino. As ferramentas de edição ficam no modo Plano.
-- **No globo:** o relevo é iluminado de verdade, o mar brilha com o sol, há **nuvens** (☁, andam
-  devagar e somem ao aproximar) e atmosfera; **☾ Dia e noite** deixa o sol parado no planeta, com o
-  lado escuro e as **luzes das cidades** acesas (mais fortes nas maiores); **◎** mostra o equador,
+- **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
+  erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
+  início; rareiam ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
+  cidades** (mais fortes nas capitais). Na primeira vez (e depois de mudar o terreno) o app prepara
+  o planeta, o que pode levar um minuto ou mais: aparece “Preparando o planeta realista…” e, até
+  lá, o globo comum; o resultado fica guardado no projeto. Ao pintar o terreno no globo, o desenho
+  comum acompanha o pincel.
+- **No globo, demais estilos:** o relevo é iluminado, o mar brilha com o sol, há atmosfera,
+  **nuvens** opcionais (☁) e **☾ Dia e noite**.
+- **Em qualquer estilo do globo:** **◎** mostra o equador,
   os trópicos e os círculos polares com nome. Aparecem também os ícones dos marcadores (com nome de
   perto), as formações e os lagos. **Ir até…** procura cidade, reino, formação, lago ou marcador e
   gira o globo até lá; clique duplo aproxima no ponto; **⤓** exporta a imagem do globo. Dá para
@@ -1532,7 +1539,11 @@ inventados) e **estradas** entre elas.
   nas bordas.
 - Depois de editar o terreno ou gerar, clima, rios e fronteiras se refazem **em segundo plano**
   (aviso "Refazendo…" no alto); o mapa continua respondendo enquanto isso.
-- **Estilo:** **Satélite** (o padrão: cores naturais, como uma foto do espaço, com neve, gelo marinho nos polos e sombra das serras), **Relevo**, **Altitude** (terra em faixas de altitude e mar em azuis pela profundidade), **Temperatura** (média em °C, do roxo gelado ao vermelho) e **Chuva** (do seco ao muito úmido), com legenda no canto; e **Político** (estados em cores
+- **Estilo:** **Satélite** (o padrão: cores de foto de satélite, discretas, e relevo realista, com serras, neve, praias,
+  águas rasas e gelo nos polos; de perto, na **Fantasia**, aparecem árvores, casas e o castelo das
+  capitais, e na época **Real**, lavouras e quarteirões. A imagem nítida é desenhada aos poucos:
+  depois de gerar ou editar o mapa, a versão simples ou a anterior fica na tela por alguns
+  segundos ou até perto de um minuto, conforme o computador), **Relevo**, **Altitude** (terra em faixas de altitude e mar em azuis pela profundidade), **Temperatura** (média em °C, do roxo gelado ao vermelho) e **Chuva** (do seco ao muito úmido), com legenda no canto; e **Político** (estados em cores
   chapadas, como num atlas), **Culturas**, **Religiões**, **Economia** ou **Riqueza**. **Formações geográficas:** o mapa acha e batiza, no idioma do povo do lugar, cordilheiras,
   planaltos, mesetas, geleiras, desertos (dizendo a causa: subtropical, sombra de chuva, costeiro,
   continental ou polar), ilhas, arquipélagos, penínsulas, cabos, falésias, istmos, baías, golfos,

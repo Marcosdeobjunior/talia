@@ -69,6 +69,8 @@ export const setBakeTexture = (v: number) => {
 export const PX = 2;
 /** Pixels por célula do planeta inteiro em alta resolução (o fundo nítido). */
 export const PX_HI = 8;
+/** Pixels por célula do rascunho do satélite, mostrado enquanto o nítido é assado. */
+export const PX_DRAFT = 3;
 
 const hex = (h: string): [number, number, number] => [
   parseInt(h.slice(1, 3), 16),
@@ -1124,18 +1126,18 @@ function catmull(pts: [number, number][], n: number): [number, number][] {
   return out;
 }
 
-function riverPieces(r: Derived["rivers"][number], d: Derived) {
-  const raw = unwrap([
+/** Pontos da nascente à foz, pelos centros das células (sem dar o salto na costura). */
+function riverCells(r: Derived["rivers"][number]) {
+  return unwrap([
     ...(r.source ? [[r.source[0], r.source[1]] as [number, number]] : []),
     ...r.cells.map((c) => [(c % COLS) + 0.5, Math.floor(c / COLS) + 0.5] as [number, number]),
     ...(r.mouth ? [[r.mouth[0], r.mouth[1]] as [number, number]] : []),
   ]);
-  const off = r.source ? 1 : 0;
-  // Vazão em cada ponto (as pontas usam a célula vizinha).
-  const flow = raw.map((_, k) => {
-    const c = r.cells[Math.max(0, Math.min(r.cells.length - 1, k - off))]!;
-    return d.flux[c]!;
-  });
+}
+
+/** O traçado do rio como é desenhado, em células (o relevo abre o vale por ele). */
+export function riverLine(r: Derived["rivers"][number], d: Derived): [number, number][] {
+  const raw = riverCells(r);
   // Curva suave pelos centros das células (nada de degraus de 45°) e, por cima,
   // o campo de meandros. As pontas que tocam a água (nascente no lago, foz)
   // ficam fixas, e o desvio diminui perto delas.
@@ -1152,7 +1154,28 @@ function riverPieces(r: Derived["rivers"][number], d: Derived) {
     );
     return warpPoint(p[0], p[1], d, taper);
   });
-  const smooth = chaikin(pts, 1);
+  return chaikin(pts, 1);
+}
+
+/** O traçado de uma estrada gerada como é desenhado, em células. */
+export function roadLine(r: Derived["roads"][number], d: Derived): [number, number][] {
+  const pts = catmull(
+    unwrap(r.cells.map((c) => [(c % COLS) + 0.5, Math.floor(c / COLS) + 0.5] as [number, number])),
+    3,
+  );
+  const n = pts.length;
+  return pts.map((p, k) => warpPoint(p[0], p[1], d, Math.min(1, k / 4, (n - 1 - k) / 4)));
+}
+
+function riverPieces(r: Derived["rivers"][number], d: Derived) {
+  const raw = riverCells(r);
+  const off = r.source ? 1 : 0;
+  // Vazão em cada ponto (as pontas usam a célula vizinha).
+  const flow = raw.map((_, k) => {
+    const c = r.cells[Math.max(0, Math.min(r.cells.length - 1, k - off))]!;
+    return d.flux[c]!;
+  });
+  const smooth = riverLine(r, d);
   const perRaw = smooth.length / raw.length;
   const widthAt = (k: number) => {
     const f = flow[Math.min(flow.length - 1, Math.round(k / perRaw))]!;
@@ -1216,14 +1239,7 @@ export function buildVectors(map: WorldMap, d: Derived) {
   // Estradas seguem o mesmo campo dos rios (curvas naturais e pontes no lugar);
   // as pontas (nas cidades) ficam onde estão.
   for (const r of d.roads) {
-    const pts = catmull(
-      unwrap(
-        r.cells.map((c) => [(c % COLS) + 0.5, Math.floor(c / COLS) + 0.5] as [number, number]),
-      ),
-      3,
-    );
-    const n = pts.length;
-    const warped = pts.map((p, k) => warpPoint(p[0], p[1], d, Math.min(1, k / 4, (n - 1 - k) / 4)));
+    const warped = roadLine(r, d);
     const path = roads[r.type];
     path.moveTo(warped[0]![0], warped[0]![1]);
     for (let k = 1; k < warped.length; k++) path.lineTo(warped[k]![0], warped[k]![1]);

@@ -43,6 +43,15 @@ describe("fundo nítido guardado", () => {
     );
   });
 
+  it("mudar uma cidade de lugar refaz o satélite, mas não os outros estilos", () => {
+    const moved = {
+      ...map,
+      burgs: map.burgs.map((b, i) => (i ? b : { ...b, x: b.x + 1 })),
+    };
+    expect(bakeKey(input({ map: moved }))).not.toBe(bakeKey(input()));
+    expect(bakeKey(input({ map: moved, mode: "relevo" }))).toBe(bakeKey(input({ mode: "relevo" })));
+  });
+
   it("a pasta de cache não vai para o Drive", () => {
     expect(excluded(".talia/cache/mapa-nitido-satelite.img")).toBe(true);
     expect(excluded(".talia/mapa-mundi.json")).toBe(false);

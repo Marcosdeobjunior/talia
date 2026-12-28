@@ -1,22 +1,17 @@
 /*
  * Fundo do mapa em alta resolução, assado em vários Web Workers ao mesmo tempo
- * (em faixas), sem travar a interface. O resultado só sai inteiro: quem chama
+ * (em faixas; no satélite, em blocos), sem travar a interface. O resultado só sai inteiro: quem chama
  * troca a imagem de uma vez, sem blocos aparecendo aos poucos. Sem worker
  * (testes, CSP), assa aqui mesmo, em pedaços, com o mesmo resultado.
  */
 import type { Derived, WorldMap } from "./worldgen";
-import {
-  bakePixels,
-  setBakeTexture,
-  type BaseRegion,
-  type MapMode,
-  type PolarSpec,
-} from "./worldRender";
+import { bakeTile } from "./bakeTile";
+import type { BaseRegion, MapMode, PolarSpec } from "./worldRender";
 import BakeWorker from "./bake.worker?worker&inline";
 
 /** Tudo de que o fundo depende (o mesmo objeto = a mesma versão). */
 export interface BakeInput {
-  map: Pick<WorldMap, "states" | "cultures">;
+  map: Pick<WorldMap, "states" | "cultures" | "burgs">;
   d: Derived;
   mode: MapMode;
   states: boolean;
@@ -30,7 +25,8 @@ interface Task {
   res: number;
   region: BaseRegion;
   polar?: PolarSpec;
-  /** Linha (em pixels) onde a faixa entra no resultado. */
+  /** Onde o pedaço entra no resultado, em pixels. */
+  x0: number;
   y0: number;
   high: boolean;
 }
@@ -54,6 +50,9 @@ const keyOf = (i: BakeInput) => {
   if (k === undefined) keys.set(i, (k = ++nextKey));
   return k;
 };
+
+/** Lado dos blocos do satélite, em pixels. */
+const TILE = 512;
 
 let slots: Slot[] | null | undefined;
 const queue: Task[] = [];
@@ -90,7 +89,8 @@ function fail() {
 function paste(t: Task, data: Uint8ClampedArray<ArrayBuffer>, W: number, H: number) {
   const g = t.group;
   if (g.cancelled) return;
-  if (W > 0 && H > 0) g.canvas.getContext("2d")!.putImageData(new ImageData(data, W, H), 0, t.y0);
+  if (W > 0 && H > 0)
+    g.canvas.getContext("2d")!.putImageData(new ImageData(data, W, H), t.x0, t.y0);
   if (--g.left === 0) g.done(g.canvas);
 }
 
@@ -115,24 +115,13 @@ function pump() {
   for (let i = queue.length - 1; i >= 0; i--) if (queue[i]!.group.cancelled) queue.splice(i, 1);
   const s = getSlots();
   if (!s) {
-    // Sem workers: uma faixa por ciclo, para a interface respirar.
+    // Sem workers: um pedaço por ciclo, para a interface respirar.
     if (!localTimer && queue.length)
       localTimer = window.setTimeout(() => {
         localTimer = 0;
         const t = queue.shift();
         if (t && !t.group.cancelled) {
-          const i = t.group.input;
-          setBakeTexture(i.texture);
-          const { data, W, H } = bakePixels(
-            i.map,
-            i.d,
-            i.mode,
-            i.states,
-            t.res,
-            i.faith,
-            t.region,
-            t.polar,
-          );
+          const { data, W, H } = bakeTile(t.group.input, t.res, t.region, t.polar);
           paste(t, data, W, H);
         }
         pump();
@@ -147,12 +136,16 @@ function pump() {
     if (!slot.sent.has(key)) {
       slot.sent.add(key);
       const i = t.group.input;
-      // (só o que o fundo usa: cores dos estados e das culturas)
+      // (só o que o fundo usa: cores e capitais, cores das culturas e onde há cidades)
       const input: BakeInput = {
         ...i,
         map: {
-          states: i.map.states.map((st) => ({ color: st.color })) as WorldMap["states"],
+          states: i.map.states.map((st) => ({
+            color: st.color,
+            capital: st.capital,
+          })) as WorldMap["states"],
           cultures: (i.map.cultures ?? []).map((c) => ({ color: c.color })) as WorldMap["cultures"],
+          burgs: i.map.burgs.map((b) => ({ id: b.id, x: b.x, y: b.y })) as WorldMap["burgs"],
         },
       };
       slot.worker.postMessage({ type: "input", key, input });
@@ -186,9 +179,12 @@ export function bakeAsync(
 ): BakeJob {
   const W = Math.max(1, Math.ceil(region.w * res - 1e-6));
   const H = Math.max(1, Math.ceil(region.h * res - 1e-6));
-  return enqueue(input, W, H, high, (y0, bh) => ({
+  // No satélite cada pedaço desenha uma margem a mais em volta: blocos quase
+  // quadrados desperdiçam menos que faixas finas.
+  const tile = input.mode === "satelite" ? TILE : W;
+  return enqueue(input, W, H, high, tile, (x0, y0, bw, bh) => ({
     res,
-    region: { x: region.x, y: region.y + y0 / res, w: region.w, h: bh / res },
+    region: { x: region.x + x0 / res, y: region.y + y0 / res, w: bw / res, h: bh / res },
   }));
 }
 
@@ -202,7 +198,7 @@ export function bakePolarAsync(
   high = false,
 ): BakeJob {
   const res = polar.n / 2 / ((polar.rad * 180) / Math.PI);
-  return enqueue(input, polar.n, polar.n, high, (y0, bh) => ({
+  return enqueue(input, polar.n, polar.n, high, polar.n, (_x0, y0, _bw, bh) => ({
     res,
     region: { x: 0, y: 0, w: 1, h: 1 },
     polar: { ...polar, row0: y0, rows: bh },
@@ -214,7 +210,14 @@ function enqueue(
   W: number,
   H: number,
   high: boolean,
-  band: (y0: number, rows: number) => { res: number; region: BaseRegion; polar?: PolarSpec },
+  /** Largura máxima de um pedaço (igual a `W`: faixas inteiras). */
+  tile: number,
+  piece: (
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+  ) => { res: number; region: BaseRegion; polar?: PolarSpec },
 ): BakeJob {
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -224,12 +227,14 @@ function enqueue(
   const group: Group = { input, canvas, left: 0, cancelled: false, done };
   // Faixas de ~400 mil pixels (várias por worker, para dividir bem o trabalho).
   const n = Math.max(1, (getSlots()?.length ?? 1) * 2);
-  const rows = Math.max(1, Math.min(Math.ceil(H / n), Math.ceil(4e5 / W)));
+  const rows = tile < W ? tile : Math.max(1, Math.min(Math.ceil(H / n), Math.ceil(4e5 / W)));
   const tasks: Task[] = [];
-  for (let y0 = 0; y0 < H; y0 += rows) {
-    const bh = Math.min(rows, H - y0);
-    tasks.push({ group, y0, high, ...band(y0, bh) });
-  }
+  for (let y0 = 0; y0 < H; y0 += rows)
+    for (let x0 = 0; x0 < W; x0 += tile) {
+      const bw = Math.min(tile, W - x0);
+      const bh = Math.min(rows, H - y0);
+      tasks.push({ group, x0, y0, high, ...piece(x0, y0, bw, bh) });
+    }
   group.left = tasks.length;
   if (high) {
     // Na frente dos trabalhos comuns, depois dos de prioridade alta já na fila.

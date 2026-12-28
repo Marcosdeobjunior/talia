@@ -168,6 +168,24 @@ const THEMES: Record<Era, Theme> = {
     cityLight: "#ffffff",
   },
 };
+/** Sobre a imagem de satélite, nas duas épocas: traços finos claros e nomes em branco. */
+const EARTH_LINES: Partial<Theme> = {
+  font: SANS,
+  bg: "#0b1426",
+  river: "#3d5c8c",
+  roadCase: "rgba(20,20,20,0.35)",
+  roadFill: "rgba(238,214,158,0.85)",
+  road: "rgba(226,212,178,0.6)",
+  trail: "rgba(226,212,178,0.4)",
+  sea: "rgba(190,210,240,0.55)",
+  province: "rgba(255,255,255,0.3)",
+  border: "rgba(255,255,255,0.6)",
+  halo: "rgba(0,0,0,0.72)",
+  text: "#ffffff",
+  text2: "#eeeeee",
+  state: "#ffffff",
+  lake: "#cfe0ff",
+};
 let T: Theme = THEMES.fantasia;
 
 /** Raio do marcador da cidade pela população. */
@@ -338,6 +356,7 @@ function compass(ctx: CanvasRenderingContext2D, x: number, y: number, r: number)
 export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   const { view, size } = o;
   T = THEMES[o.derived.era] ?? THEMES.fantasia;
+  if (o.style === "satelite") T = { ...T, ...EARTH_LINES };
   if (!o.linesOnly) {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, size.w, size.h);
@@ -428,17 +447,20 @@ function drawCopy(
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   const sat = o.style === "satelite";
-  ctx.strokeStyle = sat ? "rgba(170,215,235,0.22)" : T.coastHalo;
-  ctx.lineWidth = px * (sat ? 3 : 4);
-  ctx.stroke(vectors.coast);
-  ctx.strokeStyle = sat ? "rgba(225,240,245,0.55)" : T.coast;
-  ctx.lineWidth = px * (sat ? 0.7 : 1.2);
-  if (T.glow) {
-    ctx.shadowColor = T.glow;
-    ctx.shadowBlur = 6;
+  // No satélite a costa é a da própria imagem (mais recortada que a da grade).
+  if (!sat) {
+    ctx.strokeStyle = T.coastHalo;
+    ctx.lineWidth = px * 4;
+    ctx.stroke(vectors.coast);
+    ctx.strokeStyle = T.coast;
+    ctx.lineWidth = px * 1.2;
+    if (T.glow) {
+      ctx.shadowColor = T.glow;
+      ctx.shadowBlur = 6;
+    }
+    ctx.stroke(vectors.coast);
+    ctx.shadowBlur = 0;
   }
-  ctx.stroke(vectors.coast);
-  ctx.shadowBlur = 0;
   const atlas = o.style === "biomas" || o.style === "relevo" || o.style === "altitude";
   if (atlas && vectors.isobaths) {
     // Linhas de profundidade no mar (isóbatas), finas.
@@ -499,11 +521,12 @@ function drawCopy(
     // margem, sem avançar sobre o mar ou o lago) e emendas redondas.
     ctx.lineJoin = "round";
     const zoom = Math.min(2.4, Math.sqrt(sd / 3));
-    const water = sat ? "#2f73a3" : T.river;
-    const bank = sat ? "rgba(18,40,28,0.45)" : "rgba(30,60,90,0.28)";
-    const shine = sat ? "rgba(170,215,240,0.55)" : "rgba(220,240,255,0.55)";
-    const widthOf = (w: number) => px * (0.4 + w * 0.8) * zoom;
-    for (const pass of [0, 1, 2] as const) {
+    // No satélite, só a água, fina e da cor do mar: como vista de cima.
+    const water = T.river;
+    const bank = "rgba(30,60,90,0.28)";
+    const shine = "rgba(220,240,255,0.55)";
+    const widthOf = (w: number) => px * (0.4 + w * 0.8) * zoom * (sat ? 0.55 : 1);
+    for (const pass of sat ? ([1] as const) : ([0, 1, 2] as const)) {
       ctx.strokeStyle = pass === 0 ? bank : pass === 1 ? water : shine;
       // Braços do delta, finos.
       if (pass < 2 && vectors.deltas) {
@@ -622,8 +645,8 @@ function drawCopy(
   }
   if (layers.fronteiras) {
     ctx.strokeStyle = T.border;
-    ctx.lineWidth = px * 1.6;
-    ctx.setLineDash([px * 5, px * 2, px * 1, px * 2]);
+    ctx.lineWidth = px * (sat ? 1 : 1.6);
+    ctx.setLineDash(sat ? [] : [px * 5, px * 2, px * 1, px * 2]);
     ctx.stroke(vectors.borders);
     ctx.setLineDash([]);
   }
@@ -812,8 +835,9 @@ function drawCopy(
     for (const { s, l } of order) {
       const [sx, sy] = toS(l!.x, l!.y);
       const fs = Math.max(11, Math.min(30, Math.sqrt(l!.area) * view.s * 0.09));
-      const upper = s.name.toUpperCase();
-      if (l!.path) {
+      // No satélite o nome vai reto e em caixa normal, como nos globos.
+      const upper = sat ? s.name : s.name.toUpperCase();
+      if (l!.path && !sat) {
         const pts = l!.path.map(([x, y]) => toS(x, y) as unknown as [number, number]);
         const ok = textOnPath(ctx, upper, pts, {
           font: `600 ${fs}px ${T.font}`,
@@ -827,7 +851,7 @@ function drawCopy(
       }
       const straight = (size: number, force: boolean) => {
         ctx.font = `600 ${size}px ${T.font}`;
-        const text = upper.split("").join(size > 13 ? " " : "\u2009");
+        const text = sat ? upper : upper.split("").join(size > 13 ? " " : "\u2009");
         const tw = ctx.measureText(text).width;
         const box = [sx - tw / 2, sy - size / 2, tw, size] as const;
         if (!force && !free(...box)) return false;
@@ -855,8 +879,8 @@ function drawCopy(
       if (!onScreen) continue;
       textOnPath(ctx, name, pts, {
         font: `italic 600 ${sd > 9 ? 11.5 : 10}px ${T.font}`,
-        fill: o.style === "satelite" ? "#cfe6ff" : T.lake,
-        halo: o.style === "satelite" ? "rgba(8,20,32,0.75)" : T.halo,
+        fill: T.lake,
+        halo: T.halo,
         spacing: 0.6,
         offset: -6,
         smooth: 10,
@@ -894,7 +918,7 @@ function drawCopy(
         f.kind === "planalto";
       const fs = big ? Math.max(10, Math.min(17, span * 0.12)) : 10.5;
       const text =
-        big && f.kind !== "golfo" ? f.name.toUpperCase().split("").join("\u2009") : f.name;
+        big && f.kind !== "golfo" && !sat ? f.name.toUpperCase().split("").join("\u2009") : f.name;
       ctx.font = `italic ${big ? 600 : 500} ${fs}px ${T.font}`;
       const tw = ctx.measureText(text).width;
       const [sx, sy] = toS(f.x, f.y);
@@ -920,7 +944,7 @@ function drawCopy(
       ctx.lineWidth = 3;
       ctx.strokeStyle = T.halo;
       ctx.strokeText(text, 0, 0);
-      ctx.fillStyle = water ? T.lake : f.kind === "deserto" ? "#8a5a1e" : T.text2;
+      ctx.fillStyle = water ? T.lake : f.kind === "deserto" && !sat ? "#8a5a1e" : T.text2;
       ctx.fillText(text, 0, 0);
       ctx.restore();
     }
@@ -988,7 +1012,7 @@ function drawCopy(
   }
   if (o.furniture) {
     scaleBar(ctx, view, size, kmPerCell(o.map));
-    compass(ctx, size.w - 50, o.compassY ?? 100, 26);
+    if (!sat) compass(ctx, size.w - 50, o.compassY ?? 100, 26);
   }
 }
 

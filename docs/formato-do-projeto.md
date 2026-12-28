@@ -734,5 +734,9 @@ arquivos de `.talia/`.
 Cópias que o app pode refazer a qualquer momento; apagar a pasta não perde nada. Hoje guarda a
 imagem nítida do mapa-múndi de cada estilo: `mapa-nitido-<estilo>.img` (WebP do planeta inteiro,
 8 pixels por célula) e `mapa-nitido-<estilo>.json` (`{ "key": "..." }`, hash do que entra na
-imagem daquele estilo). Ao abrir o mapa, se a chave bate, a imagem é usada sem assar de novo. Não
-vai para o Drive.
+imagem daquele estilo). Ao abrir o mapa, se a chave bate, a imagem é usada sem assar de novo.
+
+Guarda também o planeta realista do globo: `planeta.bin` (relevo, água, clima e nuvens em
+cubo-esfera, comprimidos com gzip) e `planeta.json` (`{ "key", "n", "climateN", "cloudN" }`).
+
+Nada disso vai para o Drive.
