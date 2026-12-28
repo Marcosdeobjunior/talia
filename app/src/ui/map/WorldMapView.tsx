@@ -734,7 +734,7 @@ function WorldEditor({
     () => {
       const econ = mode === "economia" || mode === "riqueza";
       return {
-        map: { states: map.states, cultures: geo.cultures },
+        map: { states: map.states, cultures: geo.cultures, burgs: map.burgs },
         d: derived,
         mode,
         states: econ ? true : layers.estados,

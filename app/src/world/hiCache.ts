@@ -12,7 +12,7 @@ import { PX_HI } from "./worldRender";
 import { COLS } from "./worldgen";
 
 /** Muda quando o desenho do fundo muda (invalida as imagens guardadas). */
-const VERSION = 2;
+const VERSION = 3;
 
 const fileOf = (mode: string) => `${CACHE_DIR}/mapa-nitido-${mode}`;
 
@@ -68,6 +68,13 @@ export function bakeKey(i: BakeInput): string {
   if (states) {
     h.bytes(view(d.owner));
     h.text(i.map.states.map((s) => s.color).join(","));
+  }
+  if (i.mode === "satelite") {
+    // O desenho realista põe cidades e castelos e abre vales sob os rios.
+    h.text(JSON.stringify(i.map.burgs.map((b) => [b.x, b.y])));
+    h.text(JSON.stringify(i.map.states.map((s) => s.capital)));
+    h.text(JSON.stringify(d.rivers.map((r) => [r.cells, r.mouth])));
+    h.text(JSON.stringify(d.roads.map((r) => r.cells)));
   }
   if (faith && i.faith) {
     h.bytes(view(i.faith.cells));
