@@ -1486,10 +1486,16 @@ inventados) e **estradas** entre elas.
   aproxima e **⟳** faz o planeta girar sozinho; nomes de reinos e cidades aparecem no lado
   visível, com luz, atmosfera e as linhas de latitude e longitude. Clicar numa cidade abre o
   **Editar povoado**; num reino, seleciona o reino. As ferramentas de edição ficam no modo Plano.
-- **No globo:** o relevo é iluminado de verdade, o mar brilha com o sol (pouco no Satélite, que
-  tem céu estrelado e atmosfera fina), há **nuvens** opcionais (☁, desligadas de início; andam
-  devagar e somem ao aproximar) e atmosfera; **☾ Dia e noite** deixa o sol parado no planeta, com o
-  lado escuro e as **luzes das cidades** acesas (mais fortes nas maiores); **◎** mostra o equador,
+- **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
+  erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
+  início; rareiam ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
+  cidades** (mais fortes nas capitais). Na primeira vez (e depois de mudar o terreno) o app prepara
+  o planeta, o que pode levar um minuto ou mais: aparece “Preparando o planeta realista…” e, até
+  lá, o globo comum; o resultado fica guardado no projeto. Ao pintar o terreno no globo, o desenho
+  comum acompanha o pincel.
+- **No globo, demais estilos:** o relevo é iluminado, o mar brilha com o sol, há atmosfera,
+  **nuvens** opcionais (☁) e **☾ Dia e noite**.
+- **Em qualquer estilo do globo:** **◎** mostra o equador,
   os trópicos e os círculos polares com nome. Aparecem também os ícones dos marcadores (com nome de
   perto), as formações e os lagos. **Ir até…** procura cidade, reino, formação, lago ou marcador e
   gira o globo até lá; clique duplo aproxima no ponto; **⤓** exporta a imagem do globo. Dá para

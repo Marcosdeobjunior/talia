@@ -38,7 +38,11 @@ export function bakeClouds(
   const sy = hash(input.seed, 102) * 40;
   const sz = hash(input.seed, 103) * 40;
   const wrap = (x: number, y: number, z: number) =>
-    [fbm(x, y, z, 4), fbm(x + 41.7, y + 41.7, z + 41.7, 4), fbm(x + 83.1, y + 83.1, z + 83.1, 4)] as const;
+    [
+      fbm(x, y, z, 4),
+      fbm(x + 41.7, y + 41.7, z + 41.7, 4),
+      fbm(x + 83.1, y + 83.1, z + 83.1, 4),
+    ] as const;
   for (let k = 0; k < 6 * n * n; k++) {
     const px = dirs[k * 3]!;
     const py = dirs[k * 3 + 1]!;

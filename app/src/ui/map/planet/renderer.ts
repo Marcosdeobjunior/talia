@@ -31,15 +31,32 @@ export interface PlanetRenderer {
 const UNIT = { height: 0, water: 1, climate: 2, clouds: 3, lights: 4, noise: 5, over: 6 } as const;
 const NOISE = 128;
 
+let supported: boolean | undefined;
+
+/** Há como desenhar o planeta? (sem WebGL2 não adianta nem calculá-lo) */
+export function planetSupported(): boolean {
+  if (supported === undefined) {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    // sem textura de números reais não há como reduzir a altura (e de longe chiaria)
+    supported =
+      !!gl &&
+      !!(
+        gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")
+      );
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return supported;
+}
+
 export function createPlanetRenderer(
   canvas: HTMLCanvasElement,
   onLost: () => void,
 ): PlanetRenderer | null {
   const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: false });
   if (!gl) return null;
-  // sem isto não há como reduzir a textura de alturas (e o planeta de longe chiaria)
-  if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float"))
-    return null;
+  // as extensões valem por contexto: `planetSupported` já viu que existem
+  gl.getExtension("EXT_color_buffer_float");
+  gl.getExtension("EXT_color_buffer_half_float");
   const shader = (type: number, source: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, source);

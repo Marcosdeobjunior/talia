@@ -19,9 +19,15 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
-export async function savePlanet(fs: VaultFs, key: string, t: PlanetTextures): Promise<void> {
+export interface PackedPlanet {
+  data: Uint8Array;
+  meta: string;
+}
+
+/** Comprime o planeta (demorado: fora da fila de escrita). */
+export async function packPlanet(key: string, t: PlanetTextures): Promise<PackedPlanet | null> {
   // navegador sem compressão (Safari antigo): o planeta é refeito a cada abertura
-  if (typeof CompressionStream === "undefined") return;
+  if (typeof CompressionStream === "undefined") return null;
   const height = Int16Array.from(t.height, (v) => Math.round(v * HEIGHT));
   const climate = new Int16Array(t.climate.length / 2);
   for (let k = 0; k < climate.length / 2; k++) {
@@ -35,11 +41,22 @@ export async function savePlanet(fs: VaultFs, key: string, t: PlanetTextures): P
     all.set(p, at);
     at += p.length;
   }
-  await fs.writeBytes(DATA, await pipe(all, new CompressionStream("gzip")));
-  await fs.writeText(
-    META,
-    JSON.stringify({ key, n: t.n, climateN: t.climateN, cloudN: t.cloudN }) + "\n",
-  );
+  const meta = { key, n: t.n, climateN: t.climateN, cloudN: t.cloudN };
+  return {
+    data: await pipe(all, new CompressionStream("gzip")),
+    meta: JSON.stringify(meta) + "\n",
+  };
+}
+
+/** Grava o planeta comprimido (chamar dentro da fila de escrita). */
+export async function writePlanet(fs: VaultFs, packed: PackedPlanet): Promise<void> {
+  await fs.writeBytes(DATA, packed.data);
+  await fs.writeText(META, packed.meta);
+}
+
+export async function savePlanet(fs: VaultFs, key: string, t: PlanetTextures): Promise<void> {
+  const packed = await packPlanet(key, t);
+  if (packed) await writePlanet(fs, packed);
 }
 
 export async function loadPlanet(fs: VaultFs, key: string): Promise<PlanetTextures | null> {

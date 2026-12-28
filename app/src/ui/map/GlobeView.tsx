@@ -11,6 +11,9 @@ import {
 import { COLS, CPD, ROWS, SEA } from "../../world/worldgen";
 import { polarCell, PX_HI } from "../../world/worldRender";
 import { drawWorld } from "./worldDraw";
+import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
+import { usePlanet } from "./planet/usePlanet";
+import type { PlanetResult } from "../../world/planet/job";
 import { textOnPath } from "./mapText";
 import { GlobeCpu, type GlobeProps } from "./GlobeCpu";
 import { drawMarkerGlyph } from "./mapIcons";
@@ -302,14 +305,14 @@ export function GlobeView(p: GlobeProps) {
   return <GlobeGpu {...p} onFail={() => setFallback(true)} />;
 }
 
-/** Lembra uma preferência do globo neste computador. */
+/** Lembra uma preferência do globo neste computador; sem escolha, vale `initial`. */
 function useGlobeFlag(key: string, initial: boolean) {
   const [v, setV] = useState(() => {
     try {
       const s = localStorage.getItem(key);
-      return s === null ? initial : s === "1";
+      return s === null ? null : s === "1";
     } catch {
-      return initial;
+      return null;
     }
   });
   const set = (nv: boolean) => {
@@ -320,12 +323,14 @@ function useGlobeFlag(key: string, initial: boolean) {
       // sem armazenamento: vale só agora
     }
   };
-  return [v, set] as const;
+  return [v ?? initial, set] as const;
 }
 
 function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const glCanvas = useRef<HTMLCanvasElement>(null);
+  const planetCanvas = useRef<HTMLCanvasElement>(null);
+  const planetRef = useRef<PlanetRenderer | null>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const glRef = useRef<ReturnType<typeof makeGl>>(null);
   const size = useRef({ w: 0, h: 0 });
@@ -337,12 +342,24 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     })(),
   );
   const [spin, setSpin] = useState(false);
+  // No Satélite o globo mostra o planeta realista (assim que ele fica pronto;
+  // pintando o terreno, o desenho comum acompanha o pincel).
+  const satellite = p.style === "satelite";
+  // do começo da pincelada até o mundo estar refeito, o planeta velho não volta
+  const [painting, setPainting] = useState(false);
+  if (p.dirty && !painting) setPainting(true);
+  else if (!p.busy && !p.dirty && painting) setPainting(false);
+  const planet = usePlanet(p.map, p.derived, satellite && !painting && planetSupported(), !!p.busy);
+  /** O quadro está saindo do planeta realista (e não do desenho comum). */
+  const onPlanet = useRef(false);
   const [night, setNight] = useGlobeFlag("talia.globo.noite", false);
-  const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", false);
+  const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", satellite);
   const [refLines, setRefLines] = useGlobeFlag("talia.globo.linhas", false);
   const [query, setQuery] = useState("");
   /** Longitude do sol no modo dia e noite (fica parada no planeta). */
   const sunLon = useRef(-0.9);
+  /** Ao ligar a noite, o sol vai para trás: a noite aparece na hora. */
+  const nightSun = () => rot.current.lon - (satellite ? 2.15 : 0.9);
   const drag = useRef<{
     x: number;
     y: number;
@@ -565,6 +582,34 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       o.height = H;
     }
     const f = flags.current;
+    const planetView = planetRef.current;
+    onPlanet.current = !!planetView?.ready && !!planetShown.current;
+    (gl.canvas as HTMLCanvasElement).style.visibility = onPlanet.current ? "hidden" : "visible";
+    const pc = planetCanvas.current;
+    if (pc) pc.style.visibility = onPlanet.current ? "visible" : "hidden";
+    if (onPlanet.current && pc) {
+      if (pc.width !== W || pc.height !== H) {
+        pc.width = W;
+        pc.height = H;
+      }
+      const zoom = rot.current.zoom;
+      planetView!.draw({
+        lon: rot.current.lon,
+        lat: rot.current.lat,
+        radius: Math.min(w, h) * zoom * dpr,
+        sun: f.night
+          ? { lon: sunLon.current, lat: 12 * DEG }
+          : { lon: rot.current.lon - 0.75, lat: 14 * DEG },
+        // de perto as nuvens rareiam, para ver o chão
+        clouds: f.clouds ? Math.max(0.08, Math.min(1, (START_ZOOM / zoom) ** 1.6)) : 0,
+        cloudTurn: clock.current / 500_000,
+        rivers: props.current.layers.rios,
+        grid: !!props.current.layers.grade,
+      });
+      drawOverlay(o.getContext("2d")!, dpr, w, h);
+      drawScale(Math.min(w, h) * zoom);
+      return;
+    }
     gl.viewport(0, 0, W, H);
     gl.uniform2f(g.size, W, H);
     gl.uniform1f(g.radius, Math.min(w, h) * rot.current.zoom * dpr);
@@ -1168,7 +1213,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const { w, h } = size.current;
     // Pintando ou recalculando: o mapa ainda vai mudar; assar agora seria jogar
     // trabalho fora (e travar a pintura). Assa quando o mapa assentar.
-    if (!g || !q.bakeRegion || w < 10 || drag.current || q.busy) return;
+    if (!g || !q.bakeRegion || w < 10 || drag.current || q.busy || onPlanet.current) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const R = Math.min(w, h) * rot.current.zoom;
     const want = R * dpr * DEG; // pixels de tela por célula, no centro
@@ -1318,7 +1363,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       return;
     }
     glRef.current = g;
-    sunLon.current = rot.current.lon - 0.9;
+    sunLon.current = nightSun();
     const el = wrap.current!;
     const ro = new ResizeObserver(() => {
       size.current = { w: el.clientWidth, h: el.clientHeight };
@@ -1337,6 +1382,55 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     if (!p.busy) scheduleDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.busy]);
+  // O planeta realista: o renderizador, as texturas e as linhas do mapa por cima.
+  const planetShown = useRef<PlanetResult | null>(null);
+  useEffect(() => {
+    const c = planetCanvas.current;
+    if (!c) return;
+    planetRef.current = createPlanetRenderer(c, () => request());
+    return () => {
+      planetRef.current?.clear();
+      planetRef.current = null;
+      planetShown.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const view = planetRef.current;
+    if (view && planet.result && planet.result !== planetShown.current)
+      view.setPlanet(planet.result);
+    planetShown.current = view ? planet.result : null;
+    request();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planet.result]);
+  const hasPlanet = !!planet.result;
+  useEffect(() => {
+    const view = planetRef.current;
+    if (!view || !hasPlanet) return;
+    // fronteiras, províncias, estradas e rotas; rios, o planeta desenha ele mesmo
+    const max = maxTexture || 4096;
+    const S = Math.min(6 / CPD, Math.floor(max / COLS));
+    const c = document.createElement("canvas");
+    c.width = COLS * S;
+    c.height = ROWS * S;
+    drawWorld(c.getContext("2d")!, {
+      map: p.map,
+      derived: p.derived,
+      base: p.base,
+      vectors: p.vectors,
+      linesOnly: true,
+      layers: { ...p.layers, rios: false, cidades: false, rotulos: false, marcadores: false },
+      capitals: p.capitals,
+      meta: p.meta,
+      style: p.style,
+      view: { s: S, x: 0, y: 0 },
+      size: { w: c.width, h: c.height },
+    });
+    view.setOverlay(c);
+    request();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPlanet, p.map, p.derived, p.vectors, p.layers, p.capitals, p.meta, p.style]);
+
   // Textura nova (o mapa mudou) → sobe para a placa de vídeo e redesenha.
   useEffect(() => {
     const g = glRef.current;
@@ -1403,9 +1497,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         rot.current.lon += (dt / 1000) * 0.18;
         draw();
       } else {
-        // Só as nuvens: redesenha umas 10 vezes por segundo (leve).
+        // Só as nuvens: redesenha poucas vezes por segundo. O planeta realista custa
+        // mais por quadro, e nele as nuvens mal se movem.
         acc += dt;
-        if (acc > 100 && !drag.current) {
+        if (acc > (onPlanet.current ? 500 : 100) && !drag.current) {
           acc = 0;
           draw();
         }
@@ -1634,11 +1729,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const o = overlay.current;
     if (!g || !o || !p.onExport) return;
     draw(); // o desenho do WebGL só vale até o fim desta tarefa: copia já
+    const sphere = onPlanet.current ? planetCanvas.current! : (g.gl.canvas as HTMLCanvasElement);
     const c = document.createElement("canvas");
     c.width = o.width;
     c.height = o.height;
     const ctx = c.getContext("2d")!;
-    ctx.drawImage(g.gl.canvas as HTMLCanvasElement, 0, 0);
+    ctx.drawImage(sphere, 0, 0);
     ctx.drawImage(o, 0, 0);
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
     if (blob) p.onExport(blob);
@@ -1658,6 +1754,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   return (
     <div className="globe" ref={wrap}>
       <canvas ref={glCanvas} className="globe-gl" aria-hidden="true" />
+      <canvas
+        ref={planetCanvas}
+        className="globe-gl globe-planet"
+        aria-hidden="true"
+        style={{ visibility: "hidden" }}
+      />
       <canvas
         ref={overlay}
         onPointerDown={onDown}
@@ -1707,6 +1809,11 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           direito) gira o planeta.
         </p>
       )}
+      {planet.preparing && !editing && (
+        <p className="globe-edit-hint" role="status">
+          Preparando o planeta realista…
+        </p>
+      )}
       <div className="globe-scale" ref={scaleEl} aria-label="Escala no centro do globo">
         <span className="globe-scale-bar" />
         <span className="globe-scale-label" />
@@ -1733,7 +1840,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           title={night ? "Luz de frente (sem noite)" : "Dia e noite, com as luzes das cidades"}
           className={night ? "on" : ""}
           onClick={() => {
-            if (!night) sunLon.current = rot.current.lon - 0.9;
+            if (!night) sunLon.current = nightSun();
             setNight(!night);
           }}
         >

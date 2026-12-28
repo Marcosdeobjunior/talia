@@ -3,7 +3,10 @@ import { cellOfDir, faceDirs, neighbors, resample } from "./cube";
 
 const angle = (d: Float32Array, a: number, b: number) =>
   Math.acos(
-    Math.min(1, d[a * 3]! * d[b * 3]! + d[a * 3 + 1]! * d[b * 3 + 1]! + d[a * 3 + 2]! * d[b * 3 + 2]!),
+    Math.min(
+      1,
+      d[a * 3]! * d[b * 3]! + d[a * 3 + 1]! * d[b * 3 + 1]! + d[a * 3 + 2]! * d[b * 3 + 2]!,
+    ),
   );
 
 describe("cubo-esfera", () => {
@@ -32,6 +35,7 @@ describe("cubo-esfera", () => {
     const src = Float32Array.from({ length: 6 * 16 * 16 }, (_, k) => small[k * 3 + 1]!);
     const big = faceDirs(32);
     const out = resample(src, 16, big, 32);
-    for (let k = 0; k < out.length; k++) expect(Math.abs(out[k]! - big[k * 3 + 1]!)).toBeLessThan(0.08);
+    for (let k = 0; k < out.length; k++)
+      expect(Math.abs(out[k]! - big[k * 3 + 1]!)).toBeLessThan(0.08);
   });
 });

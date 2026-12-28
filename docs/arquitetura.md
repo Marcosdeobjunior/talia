@@ -156,6 +156,7 @@ app/
                           (escritas e símbolos), translate.ts (tradutor rascunho), io.ts (arquivos)
     world/                Mapa-múndi procedural: worldgen.ts (modelo e gerador, .talia/mapa-mundi.json),
                           worldRender.ts (desenho), realistic.ts + bakeTile.ts (satélite),
+                          planet/ (dados do planeta realista do globo),
                           terrain.ts (pincéis), geography.ts, society.ts,
                           economy.ts, names.ts (Markov), heraldry.ts, village.ts (mapa local),
                           settlement.ts, projections.ts, measure.ts, placeFacts.ts,
@@ -611,7 +612,16 @@ direções e bustrofédon).
   (`drawMarkerGlyph`, o mesmo do plano) e recebe o `style`. Terreno: pincéis `vulcao`, `ilha`,
   `rugosidade` e `erosao` (`erode`: deslizamento + escoamento que cava pela vazão) e
   `applyGlobal` (mar sobe/desce, erosão, mais detalhe, suavizar) em `world/terrain.ts`.
-- Globo (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
+- Planeta realista (globo no estilo Satélite, `world/planet/` + `ui/map/planet/`): `planetInput`
+  tira do mundo altura, chuva, temperatura, lagos e rios; `planet.worker.ts` (`runPlanetJob`)
+  calcula texturas em cubo-esfera (altura em km com erosão fluvial, água e rios, clima, nuvens e
+  luzes das cidades), primeiro um rascunho (512 por face) e depois o completo (1024). `store.ts`
+  mantém um planeta só, compartilhado entre as telas, e `cache.ts` o guarda em
+  `.talia/cache/`; cidades novas refazem só as luzes. O desenho é um WebGL2 próprio (`shader.ts`,
+  `renderer.ts`), num segundo canvas sobre o do globo comum, com a mesma câmera; fronteiras,
+  províncias e rotas vêm do desenho vetorial (`linesOnly`) como textura por cima. Enquanto o
+  planeta não fica pronto, durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
+- Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,
   nuvens por fBm 3D animadas (`time`, somem com o zoom por `cloudFade`), atmosfera e o modo dia e

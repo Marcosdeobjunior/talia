@@ -109,7 +109,8 @@ export function erode({ uplift, land, nb, n, iterations, from }: ErosionInput): 
   const h = new Float32Array(M);
   for (let k = 0; k < M; k++)
     if (land[k])
-      h[k] = (from ? Math.max(0.002, from[k]!) : 0.01 + uplift[k]!) + 0.004 * hash(k, n, 3) * (512 / n);
+      h[k] =
+        (from ? Math.max(0.002, from[k]!) : 0.01 + uplift[k]!) + 0.004 * hash(k, n, 3) * (512 / n);
   const area = new Float32Array(M);
   const cell = (512 / n) ** 2;
   let d: Drainage | null = null;

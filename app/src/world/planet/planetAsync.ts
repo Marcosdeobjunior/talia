@@ -10,6 +10,7 @@ import PlanetWorker from "./planet.worker?worker&inline";
 export function startPlanet(
   job: PlanetJob,
   onResult: (result: PlanetResult) => void,
+  onError: () => void,
 ): (() => void) | null {
   let worker: Worker;
   try {
@@ -21,7 +22,11 @@ export function startPlanet(
     onResult(e.data);
     if (e.data.done) worker.terminate();
   };
-  worker.onerror = () => worker.terminate();
+  worker.onerror = (e) => {
+    console.warn("planeta:", e.message);
+    worker.terminate();
+    onError();
+  };
   worker.postMessage(job);
   return () => worker.terminate();
 }

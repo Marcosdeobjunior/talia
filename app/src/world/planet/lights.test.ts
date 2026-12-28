@@ -6,7 +6,9 @@ const n = 64;
 const dirs = faceDirs(n);
 const nb = neighbors(n);
 /** terra em z > 0 (metade da esfera), mar no resto */
-const height = Float32Array.from({ length: 6 * n * n }, (_, k) => (dirs[k * 3 + 2]! > 0 ? 0.3 : -1));
+const height = Float32Array.from({ length: 6 * n * n }, (_, k) =>
+  dirs[k * 3 + 2]! > 0 ? 0.3 : -1,
+);
 const at = (x: number, y: number, z: number) => {
   const l = Math.hypot(x, y, z);
   return cellOfDir(x / l, y / l, z / l, n);

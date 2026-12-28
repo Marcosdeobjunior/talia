@@ -20,7 +20,11 @@ export interface PlanetRequest {
 
 export interface PlanetStoreDeps {
   levels: number[];
-  start(job: PlanetJob, onResult: (r: PlanetResult) => void): (() => void) | null;
+  start(
+    job: PlanetJob,
+    onResult: (r: PlanetResult) => void,
+    onError: () => void,
+  ): (() => void) | null;
   load(fs: VaultFs | null, key: string): Promise<PlanetTextures | null>;
   save(fs: VaultFs | null, key: string, textures: PlanetTextures): Promise<void>;
 }
@@ -35,6 +39,7 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
   let busy = false;
   let builtCities = "";
   let unavailable = false;
+  let failedKey = "";
   const listeners = new Set<() => void>();
 
   const run = (request: PlanetRequest, cached: PlanetTextures | undefined, mine: number) => {
@@ -45,13 +50,14 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
       levels: deps.levels,
       cached,
     };
-    cancel = deps.start(job, (r) => {
+    const onResult = (r: PlanetResult) => {
       if (mine !== turn) return;
       result = r;
       resultKey = request.key;
       if (r.done) {
         busy = false;
-        if (!cached) void deps.save(request.fs, request.key, r.textures);
+        // não guardar (disco cheio, pasta protegida) só custa refazer depois
+        if (!cached) deps.save(request.fs, request.key, r.textures).catch(() => {});
       }
       for (const fn of listeners) fn();
       // cidades mudaram enquanto o relevo era feito: agora só as luzes
@@ -60,6 +66,12 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
         busy = true;
         run(next, r.textures, mine);
       }
+    };
+    cancel = deps.start(job, onResult, () => {
+      if (mine !== turn) return;
+      busy = false;
+      failedKey = request.key;
+      for (const fn of listeners) fn();
     });
     if (!cancel) {
       unavailable = true;
@@ -76,6 +88,10 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
     current(key: string): PlanetResult | null {
       return result && resultKey === key ? result : null;
     },
+    /** O cálculo deste relevo parou com erro (falta de memória, por exemplo). */
+    failed(key: string) {
+      return failedKey === key;
+    },
     subscribe(fn: () => void) {
       listeners.add(fn);
       return () => void listeners.delete(fn);
@@ -85,7 +101,7 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
       wanted = request;
       if (unavailable) return;
       if (previous?.key === request.key) {
-        if (busy || request.citiesKey === builtCities) return;
+        if (busy || failedKey === request.key || request.citiesKey === builtCities) return;
         // relevo pronto, cidades novas
         if (result && resultKey === request.key) {
           busy = true;
@@ -97,6 +113,7 @@ export function createPlanetStore(deps: PlanetStoreDeps) {
       cancel = null;
       const mine = ++turn;
       busy = true;
+      failedKey = "";
       void deps
         .load(request.fs, request.key)
         .catch(() => null)

@@ -19,7 +19,8 @@ export function cubic(a: ArrayLike<number>, cols: number, rows: number, x: numbe
   for (let j = 0; j < 4; j++) {
     const row = Math.min(rows - 1, Math.max(0, yi + j - 1)) * cols;
     const wy = spline(fy, j);
-    for (let i = 0; i < 4; i++) s += wy * spline(fx, i) * a[row + ((xi + i - 1 + cols * 2) % cols)]!;
+    for (let i = 0; i < 4; i++)
+      s += wy * spline(fx, i) * a[row + ((xi + i - 1 + cols * 2) % cols)]!;
   }
   return s;
 }

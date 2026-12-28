@@ -88,7 +88,12 @@ export function neighbors(N: number): Int32Array {
 }
 
 /** Leva um campo de faces n × n para faces N × N (bilinear, sem emendas). */
-export function resample(src: Float32Array, n: number, dirs: Float32Array, N: number): Float32Array {
+export function resample(
+  src: Float32Array,
+  n: number,
+  dirs: Float32Array,
+  N: number,
+): Float32Array {
   const out = new Float32Array(6 * N * N);
   let k = 0;
   for (let f = 0; f < 6; f++)

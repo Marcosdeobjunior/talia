@@ -14,7 +14,8 @@ function setup(saved: PlanetTextures | null = null) {
       const entry = {
         job,
         cancelled: false,
-        emit: (r: Partial<PlanetResult>) => onResult({ textures: textures(8), ...r } as PlanetResult),
+        emit: (r: Partial<PlanetResult>) =>
+          onResult({ textures: textures(8), ...r } as PlanetResult),
       };
       jobs.push(entry);
       return () => {
@@ -109,5 +110,35 @@ describe("planeta compartilhado entre as telas", () => {
     await tick();
     expect(store.unavailable).toBe(true);
     expect(store.current("m1")).toBeNull();
+  });
+
+  it("se o cálculo falha, avisa e não insiste", async () => {
+    let fail = () => {};
+    let started = 0;
+    const store = createPlanetStore({
+      levels: [4, 8],
+      start: (_job, _onResult, onError) => {
+        started++;
+        fail = onError;
+        return () => {};
+      },
+      load: async () => null,
+      save: async () => {},
+    });
+    let told = 0;
+    store.subscribe(() => told++);
+    store.request(request("m1"));
+    await tick();
+    expect(store.failed("m1")).toBe(false);
+    fail();
+    expect(store.failed("m1")).toBe(true);
+    expect(told).toBe(1);
+    store.request(request("m1", "b"));
+    await tick();
+    expect(started).toBe(1);
+    store.request(request("m2"));
+    await tick();
+    expect(started).toBe(2);
+    expect(store.failed("m2")).toBe(false);
   });
 });

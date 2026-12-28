@@ -6,8 +6,7 @@ import type { PlanetInput } from "./terrain";
 const cols = 72;
 const rows = 36;
 const elevation = new Float32Array(cols * rows).fill(60);
-for (let y = 10; y < 26; y++)
-  for (let x = 20; x < 52; x++) elevation[y * cols + x] = 145;
+for (let y = 10; y < 26; y++) for (let x = 20; x < 52; x++) elevation[y * cols + x] = 145;
 const input: PlanetInput = {
   cols,
   rows,

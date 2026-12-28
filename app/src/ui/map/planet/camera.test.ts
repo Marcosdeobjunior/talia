@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { planetCamera, planetDir } from "./camera";
 
-const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const dot = (a: readonly number[], b: readonly number[]) =>
+  a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 
 describe("câmera do planeta", () => {
   it("usa o mesmo sistema das texturas (y para o norte, z na longitude 0)", () => {

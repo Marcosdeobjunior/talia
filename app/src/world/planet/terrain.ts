@@ -75,7 +75,13 @@ function sample(input: PlanetInput, x: number, y: number, z: number) {
   const warp = (dx: number, dy: number, dz: number) =>
     fbm(x * 45 + dx, y * 45 + dy, z * 45 + dz, 4) * 0.012 +
     fbm(x * 180 + dx, y * 180 + dy, z * 180 + dz, 3) * 0.003;
-  const [cx, cy] = dirToCell(x + warp(0, 0, 0), y + warp(41, 41, 41), z + warp(83, 83, 83), cols, rows);
+  const [cx, cy] = dirToCell(
+    x + warp(0, 0, 0),
+    y + warp(41, 41, 41),
+    z + warp(83, 83, 83),
+    cols,
+    rows,
+  );
   let e = cubic(input.elevation, cols, rows, cx, cy);
   const near = Math.exp(-(((e - sea) / 9) ** 2));
   if (near > 0.01) e += near * fbm(x * 130, y * 130, z * 130, 6, 0.6) * 8;
@@ -188,7 +194,8 @@ function water(input: PlanetInput, r: Relief, height: Float32Array): Uint8Array 
     const pts = river.points;
     for (let s = 0; s + 1 < pts.length; s++) {
       const [ax, ay] = pts[s]!;
-      let [bx, by] = pts[s + 1]!;
+      const [endX, by] = pts[s + 1]!;
+      let bx = endX;
       // passa pela emenda de 180° pelo lado curto
       if (Math.abs(bx - ax) > cols / 2) bx += bx < ax ? cols : -cols;
       const length = Math.hypot(bx - ax, by - ay) * (n / (cols / 4));
@@ -231,7 +238,10 @@ function climate(input: PlanetInput, n: number): Float32Array {
   const { cols, rows, moist } = input;
   const dirs = faceDirs(n);
   // temperatura ao nível do mar: o desenho desconta a altitude de novo
-  const level = Float32Array.from(input.elevation, (e, i) => input.tempC[i]! + 6.2 * kmOf(e, input.sea));
+  const level = Float32Array.from(
+    input.elevation,
+    (e, i) => input.tempC[i]! + 6.2 * kmOf(e, input.sea),
+  );
   const out = new Float32Array(6 * n * n * 4);
   for (let k = 0; k < 6 * n * n; k++) {
     const x = dirs[k * 3]!;

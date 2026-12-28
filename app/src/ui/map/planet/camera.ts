@@ -13,10 +13,6 @@ export const planetDir = (lon: number, lat: number): Vec3 => [
 export function planetCamera(lon: number, lat: number): { f: Vec3; r: Vec3; u: Vec3 } {
   const f = planetDir(lon, lat);
   const r: Vec3 = [Math.cos(lon), 0, -Math.sin(lon)];
-  const u: Vec3 = [
-    f[1] * r[2] - f[2] * r[1],
-    f[2] * r[0] - f[0] * r[2],
-    f[0] * r[1] - f[1] * r[0],
-  ];
+  const u: Vec3 = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
   return { f, r, u };
 }
