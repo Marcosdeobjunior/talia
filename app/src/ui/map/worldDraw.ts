@@ -41,6 +41,10 @@ export interface DrawOptions {
    * fronteiras), em fundo transparente: o globo reprojeta isso sobre os polos.
    */
   linesOnly?: boolean;
+  /** Linhas no jeito de mapa de ruas (estradas brancas, nomes escuros). */
+  streets?: boolean;
+  /** Os rios já vêm no fundo (placa de vídeo): aqui só os nomes. */
+  riversPainted?: boolean;
   vectors: ReturnType<typeof buildVectors>;
   view: View;
   size: { w: number; h: number };
@@ -185,6 +189,23 @@ const EARTH_LINES: Partial<Theme> = {
   text2: "#eeeeee",
   state: "#ffffff",
   lake: "#cfe0ff",
+};
+/** Sobre o mapa de ruas, nas duas épocas. */
+const STREET_LINES: Partial<Theme> = {
+  font: SANS,
+  river: "#8cbeeb",
+  roadCase: "#e0a94a",
+  roadFill: "#fddc7a",
+  road: "#ffffff",
+  trail: "rgba(150,140,120,0.8)",
+  sea: "rgba(40,90,150,0.6)",
+  province: "rgba(120,110,130,0.5)",
+  border: "#8d8d99",
+  halo: "rgba(255,255,255,0.92)",
+  text: "#3c4043",
+  text2: "#5f6368",
+  state: "#6b6f76",
+  lake: "#3f6f9f",
 };
 let T: Theme = THEMES.fantasia;
 
@@ -357,6 +378,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   const { view, size } = o;
   T = THEMES[o.derived.era] ?? THEMES.fantasia;
   if (o.style === "satelite") T = { ...T, ...EARTH_LINES };
+  if (o.streets) T = { ...T, ...STREET_LINES };
   if (!o.linesOnly) {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, size.w, size.h);
@@ -398,7 +420,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     };
     if (top > 0) beyondPole(top, true);
     if (bottom < size.h) beyondPole(bottom, false);
-    if (view.x > 0 || view.x + width < size.w) {
+    if (!o.linesOnly && (view.x > 0 || view.x + width < size.w)) {
       ctx.globalAlpha = 0.55;
       for (const k of [-1, 1]) ctx.drawImage(o.base, view.x + k * width, top, width, ROWS * view.s);
       ctx.globalAlpha = 1;
@@ -515,7 +537,7 @@ function drawCopy(
       }
     }
   }
-  if (layers.rios) {
+  if (layers.rios && !o.riversPainted) {
     // Rio em três passadas: margem escura e larga, a água e um brilho fino no
     // meio dos rios grandes. Engrossa rio abaixo; ponta reta na foz (termina na
     // margem, sem avançar sobre o mar ou o lago) e emendas redondas.
@@ -558,6 +580,15 @@ function drawCopy(
           ctx.lineWidth = px * 1.8 * scale;
         };
       }
+      if (type === "estrada" && o.streets) {
+        // rua branca com borda, para aparecer no fundo claro
+        ctx.strokeStyle = "#c3c1bb";
+        ctx.lineWidth = px * 3 * scale;
+        return () => {
+          ctx.strokeStyle = T.road;
+          ctx.lineWidth = px * 1.8 * scale;
+        };
+      }
       if (type === "estrada") {
         ctx.strokeStyle = T.road;
         ctx.lineWidth = px * 1.4 * scale;
@@ -582,7 +613,8 @@ function drawCopy(
       }
     }
     // Pontes: um tabuleiro claro com guarda-corpos escuros, atravessando o rio.
-    if (sd > 2.2) {
+    // (no mapa de ruas, as pontes viram só ruído)
+    if (sd > 2.2 && !o.streets) {
       for (const b of vectors.bridges) {
         const len = b.type === "principal" ? 1.5 : 1.1;
         const wid = (b.type === "principal" ? 3.6 : 2.4) * px;
@@ -645,8 +677,8 @@ function drawCopy(
   }
   if (layers.fronteiras) {
     ctx.strokeStyle = T.border;
-    ctx.lineWidth = px * (sat ? 1 : 1.6);
-    ctx.setLineDash(sat ? [] : [px * 5, px * 2, px * 1, px * 2]);
+    ctx.lineWidth = px * (sat && !o.streets ? 1 : 1.6);
+    ctx.setLineDash(sat && !o.streets ? [] : [px * 5, px * 2, px * 1, px * 2]);
     ctx.stroke(vectors.borders);
     ctx.setLineDash([]);
   }

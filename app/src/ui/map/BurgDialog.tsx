@@ -39,6 +39,7 @@ export function BurgDialog({
   era = "fantasia",
   attachments,
   onClose,
+  onStreets,
   onRename,
   onCapital,
   onDelete,
@@ -57,6 +58,8 @@ export function BurgDialog({
   era?: Era;
   attachments: string[];
   onClose(): void;
+  /** Aproxima o mapa até as ruas da cidade (só no mapa plano). */
+  onStreets?(): void;
   onRename(name: string): void;
   onCapital(on: boolean): void;
   onDelete(): void;
@@ -161,6 +164,11 @@ export function BurgDialog({
       </header>
       {!min && (
         <div className="burg-body">
+          {onStreets && (
+            <button type="button" className="btn ghost sm" onClick={onStreets}>
+              Ver as ruas no mapa
+            </button>
+          )}
           <div className="burg-top">
             <div className="burg-emblem">
               {customOk ? (

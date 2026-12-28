@@ -319,3 +319,54 @@ void main() {
   outColor = vec4(col, 1.0);
 }
 `;
+
+/**
+ * O mapa plano: a mesma superfície, em latitude e longitude, com luz fixa do
+ * noroeste (sem nuvens nem atmosfera). `look` 0 é a foto de satélite; 1, um mapa
+ * de ruas com o relevo sombreado.
+ */
+export const FLAT_FRAGMENT =
+  FRAGMENT.slice(0, FRAGMENT.indexOf("void main() {")) +
+  `
+uniform vec2 center;   // longitude e latitude do meio do canvas
+uniform float dpp;     // radianos por pixel
+uniform float look;
+
+void main() {
+  vec2 px = gl_FragCoord.xy - size * 0.5;
+  float lon = center.x + px.x * dpp, lat = center.y + px.y * dpp;
+  if (abs(lat) > 1.5707963) { outColor = vec4(0.043, 0.078, 0.149, 1.0); return; }
+  vec3 p = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+  float foot = dpp * max(sqrt(cos(lat)), 0.3);
+  Surf s = surface(p, foot);
+  vec3 e = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-6, 0.0, 0.0)), n = cross(p, e);
+  vec3 N = normalize(p - (e * s.slope.x + n * s.slope.y) * mix(0.85, 0.08, s.water * (1.0 - s.ice)));
+  vec3 L = normalize(-e * 0.55 + n * 0.55 + p * 0.62);
+  float dif = max(dot(N, L), 0.0);
+  vec3 c;
+  if (look < 0.5) {
+    vec3 light = vec3(1.0, 0.95, 0.88) * dif * 3.0 + vec3(0.10, 0.15, 0.24) * 0.75;
+    c = to_srgb(tonemap(s.albedo * light * mix(1.0, 0.8, s.water)));
+  } else {
+    float lod = max(log2(foot / 0.00153), 0.0);
+    vec4 cl = textureLod(t_climate, p, 0.0);
+    float h = textureLod(t_height, p, lod).x;
+    if (s.water > 0.5) {
+      c = mix(vec3(170.0, 211.0, 240.0), vec3(120.0, 174.0, 228.0), smoothstep(0.05, 2.5, -h)) / 255.0;
+    } else {
+      float ai = cl.y / pet(cl.x - 6.0 * max(h, 0.0));
+      c = mix(vec3(245.0, 233.0, 205.0), vec3(240.0, 241.0, 232.0), smoothstep(0.15, 0.4, ai)) / 255.0;
+      c = mix(c, vec3(197.0, 228.0, 184.0) / 255.0, smoothstep(0.4, 0.9, ai));
+      c = mix(c, vec3(166.0, 208.0, 160.0) / 255.0, smoothstep(0.9, 1.5, ai));
+      c = mix(c, vec3(205.0, 196.0, 184.0) / 255.0, smoothstep(1.2, 3.5, h) * 0.8);
+      c *= clamp(0.62 + 0.38 * dif / 0.62, 0.72, 1.1);
+    }
+    c = mix(c, vec3(0.98, 0.99, 1.0), s.ice * 0.9);
+    float river = smoothstep(0.5, 0.75, textureLod(t_water, p, lod).y) * k_rivers;
+    if (s.water < 0.5) c = mix(c, vec3(140.0, 190.0, 235.0) / 255.0, river);
+  }
+  // além das bordas, o planeta continua escurecido
+  if (abs(lon) > 3.14159265) c *= 0.55;
+  outColor = vec4(c, 1.0);
+}
+`;

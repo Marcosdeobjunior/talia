@@ -622,6 +622,16 @@ direções e bustrofédon).
   províncias e rotas vêm do desenho vetorial (`linesOnly`) como textura por cima. Enquanto o
   primeiro planeta de um mundo novo não sai, `MapLoading` cobre o globo (e o mapa plano, enquanto
   não há imagem de satélite); durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
+- Mapa plano no Satélite: `ui/map/planet/flat.ts` desenha o mesmo planeta (`FLAT_FRAGMENT`, em
+  latitude e longitude, com os visuais foto e mapa de ruas) num canvas WebGL2 por baixo do canvas de
+  linhas (`drawWorld` com `linesOnly`, `riversPainted` e `streets`). `usePlanetPhoto` faz uma imagem
+  do mundo inteiro que serve de fundo às outras vistas (minimapa, Atlas, prévia da pintura); com
+  ela, o desenho do satélite em CPU (`bakeAsync`) só roda sem WebGL2 ou se o planeta falhar. A
+  exportação usa `renderFlat`, num contexto fora da tela.
+- Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando a cidade aparece, até onde
+  se aproxima (`CITY_MAX_S`, só perto de uma cidade) e onde o zoom ancora; `useCityLayer` gera a
+  mesma cidade da ficha (`settlementInfo` + `generateVillage`) e `draw.ts` a pinta uma vez, guardada
+  em cache. Acima de `DEEP_S` as linhas do mapa-múndi saem.
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,

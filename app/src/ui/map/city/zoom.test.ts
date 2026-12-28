@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { CITY_CELLS, CITY_MAX_S, cityAlpha, cityRect, citiesInView, zoomStep } from "./zoom";
+
+const size = { w: 1200, h: 800 };
+/** Vista com a célula (100, 50) no meio da tela. */
+const at = (s: number) => ({ s, x: size.w / 2 - 100 * s, y: size.h / 2 - 50 * s });
+const burgs = [{ id: "a", x: 100, y: 50 }];
+const step = (s: number, factor: number, mx: number, my: number) =>
+  zoomStep({ view: at(s), factor, mx, my, burgs, min: 2, max: 30 });
+
+describe("cidade no zoom", () => {
+  it("some de longe e aparece inteira de perto", () => {
+    expect(cityAlpha(30)).toBe(0);
+    expect(cityAlpha(220 / CITY_CELLS)).toBe(1);
+    const mid = cityAlpha(140 / CITY_CELLS);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+  });
+
+  it("fica centrada no ponto da cidade", () => {
+    const r = cityRect(burgs[0]!, at(1000));
+    expect(r.w).toBeCloseTo(600);
+    expect(r.h).toBeCloseTo(375);
+    expect(r.x + r.w / 2).toBeCloseTo(600);
+    expect(r.y + r.h / 2).toBeCloseTo(400);
+  });
+
+  it("só lista as cidades que aparecem na tela", () => {
+    const far = { id: "b", x: 300, y: 50 };
+    expect(citiesInView(at(1000), size, [...burgs, far]).map((c) => c.id)).toEqual(["a"]);
+    expect(citiesInView(at(30), size, burgs)).toEqual([]);
+  });
+
+  it("longe de cidades, o zoom para no limite de sempre", () => {
+    expect(step(25, 2, 100, 100).s).toBe(30);
+  });
+
+  it("perto de uma cidade, passa do limite e ancora nela", () => {
+    const next = step(25, 2, 680, 450);
+    expect(next.s).toBe(50);
+    expect([next.mx, next.my]).toEqual([600, 400]);
+  });
+
+  it("não passa do zoom máximo das ruas nem do mínimo", () => {
+    expect(step(3000, 3, 600, 400).s).toBe(CITY_MAX_S);
+    expect(step(3, 0.1, 10, 10).s).toBe(2);
+  });
+
+  it("ao afastar, o zoom segue o ponteiro", () => {
+    const next = step(1000, 0.5, 680, 450);
+    expect([next.s, next.mx, next.my]).toEqual([500, 680, 450]);
+  });
+
+  it("já dentro da cidade, ainda aproxima com o ponteiro longe do centro dela", () => {
+    const next = step(2000, 1.5, 1150, 750);
+    expect(next.s).toBe(3000);
+  });
+});

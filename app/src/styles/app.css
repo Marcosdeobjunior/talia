@@ -14596,3 +14596,15 @@ tr:hover .lx-actions .icon-btn,
     animation: none;
   }
 }
+
+/* O relevo da placa de vídeo, por baixo das linhas do mapa plano. */
+.wm-canvas canvas.wm-flat {
+  pointer-events: none;
+}
+.wm-look {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}

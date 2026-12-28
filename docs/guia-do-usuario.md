@@ -1380,12 +1380,10 @@ inventados) e **estradas** entre elas.
 - **Zoom e tela cheia:** o zoom aparece em % no canto (100% = o planeta inteiro, sem rolagem). Em
   100% o mapa todo cabe na área, e a sobra (o planeta é duas vezes mais largo que alto) é pintada
   como continuação do mar polar, sem faixas vazias; não dá para afastar além disso, e ao aproximar
-  o mapa para nas bordas (não rola sem fim). Logo depois de o mapa ficar pronto, o planeta
-  inteiro é redesenhado em alta resolução em segundo plano (com textura do terreno, copas nas matas
-  e costas e lagos de contorno liso) e passa a valer em todas as vistas, em qualquer zoom comum.
-  Bem de perto, além dessa resolução, o trecho visível é refeito na resolução da tela e trocado de
-  uma vez quando fica pronto (sem blocos aparecendo aos poucos); no **Globo**, ao parar de girar. O botão de mapa inteiro volta a 100%. **Tela cheia**,
-  no alto, põe o mapa (plano ou globo) na tela toda do computador; **Esc** ou **Sair da tela
+  o mapa para nas bordas (não rola sem fim). Nos estilos que não são o Satélite, logo depois de o
+  mapa ficar pronto, o planeta inteiro é redesenhado em alta resolução em segundo plano e, bem de
+  perto, o trecho visível é refeito na resolução da tela. O botão de mapa inteiro volta a 100%.
+  **Tela cheia**, no alto, põe o mapa (plano ou globo) na tela toda do computador; **Esc** ou **Sair da tela
   cheia** volta.
 - **Clima de verdade:** a temperatura cai do equador aos polos e com a altitude, e a chuva é
   trazida pelos ventos de cada faixa de latitude (alísios, ventos de oeste, ventos polares): chove
@@ -1486,6 +1484,17 @@ inventados) e **estradas** entre elas.
   aproxima e **⟳** faz o planeta girar sozinho; nomes de reinos e cidades aparecem no lado
   visível, com luz, atmosfera e as linhas de latitude e longitude. Clicar numa cidade abre o
   **Editar povoado**; num reino, seleciona o reino. As ferramentas de edição ficam no modo Plano.
+- **Satélite ou Mapa (mapa plano):** o alternador no alto troca entre a **foto de satélite** e o
+  **mapa de ruas** (cores claras, estradas brancas e amarelas, fronteiras tracejadas). O relevo é o
+  mesmo do globo, desenhado pela placa de vídeo: num mundo novo aparece “Preparando o planeta…” e,
+  depois de mudar o terreno, “Atualizando o planeta…”. Num computador sem WebGL2 não há o
+  alternador, e o Satélite usa o desenho comum.
+- **Ruas das cidades:** aproxime com a roda sobre uma cidade (ou use **Ver as ruas no mapa** em
+  **Editar povoado**) e ela se abre, com casas e prédios, ruas, rio, cais, muralha e praça — a mesma
+  da prévia da ficha. A escala passa a ser em metros. A cidade aparece bem maior que no mapa-múndi
+  (uns 33 km de largura), então a régua de medir e a escala em km não valem para ela. Longe de
+  cidades, o zoom para no limite de sempre. Com as ruas na tela, arrastar passeia por elas (para
+  mudar a cidade de lugar, afaste um pouco).
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
   início; somem sozinhas ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
