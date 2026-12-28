@@ -339,53 +339,45 @@ function distance(mask: Uint8Array, W: number, H: number, inside: number, cap: n
 
 // ---- paletas ----
 
-const FANTASY = {
-  sand: [214, 190, 132],
-  dry: [184, 160, 96],
-  grass: [122, 148, 66],
-  lush: [72, 118, 52],
-  taiga: [74, 100, 68],
-  tundra: [146, 138, 108],
-  rock: [150, 132, 112],
-  rock2: [112, 100, 90],
-  beach: [224, 204, 152],
-  shallow: [72, 158, 160],
-  mid: [34, 98, 132],
-  abyss: [20, 58, 96],
-  seabed: [150, 196, 164],
-  lake: [58, 128, 150],
-  pine: [44, 76, 50],
-  leaf: [66, 100, 46],
+// Cores tiradas de imagens de satélite de verdade: pouco saturadas, mata escura acinzentada,
+// desertos claros rosados e mar azul, sem contorno claro nas costas.
+const EARTH = {
+  sand: [203, 180, 154],
+  dry: [141, 127, 105],
+  grass: [94, 103, 80],
+  lush: [66, 82, 62],
+  taiga: [64, 78, 66],
+  tundra: [112, 110, 95],
+  rock: [132, 121, 108],
+  rock2: [98, 91, 82],
+  beach: [176, 164, 140],
+  shallow: [76, 108, 150],
+  mid: [50, 78, 132],
+  abyss: [33, 54, 103],
+  seabed: [88, 122, 148],
+  lake: [56, 84, 128],
+  pine: [50, 62, 49],
+  leaf: [64, 80, 53],
 } as const;
-type Palette = { [K in keyof typeof FANTASY]: RGB };
-const MODERN: Palette = {
-  sand: [197, 175, 133],
-  dry: [152, 134, 91],
-  grass: [96, 112, 62],
-  lush: [54, 82, 43],
-  taiga: [55, 72, 51],
-  tundra: [122, 116, 97],
-  rock: [138, 126, 112],
-  rock2: [104, 96, 88],
-  beach: [202, 186, 148],
-  shallow: [52, 122, 138],
-  mid: [22, 66, 100],
-  abyss: [9, 28, 56],
-  seabed: [104, 150, 136],
-  lake: [38, 88, 112],
-  pine: [34, 52, 36],
-  leaf: [46, 70, 36],
+type Palette = { [K in keyof typeof EARTH]: RGB };
+const MODERN: Palette = EARTH;
+/** A fantasia é o mesmo planeta, só um pouco mais verde. */
+const FANTASY: Palette = {
+  ...EARTH,
+  grass: [93, 108, 74],
+  lush: [62, 86, 58],
+  leaf: [60, 82, 50],
 };
-const SNOW: RGB = [236, 240, 246];
-const SEA_ICE: RGB = [214, 228, 236];
-const SALT: RGB = [128, 178, 172];
+const SNOW: RGB = [232, 235, 238];
+const SEA_ICE: RGB = [212, 222, 232];
+const SALT: RGB = [122, 160, 166];
 const FIELDS: RGB[] = [
-  [136, 146, 74],
-  [170, 154, 94],
-  [98, 122, 56],
-  [150, 122, 84],
-  [184, 170, 112],
-  [112, 132, 64],
+  [112, 118, 84],
+  [148, 136, 104],
+  [86, 100, 66],
+  [132, 112, 90],
+  [162, 150, 116],
+  [100, 110, 76],
 ];
 
 /** Abaixo desta resolução (pixels por célula) árvores e casas seriam menores que um pixel. */
@@ -602,22 +594,38 @@ export function renderRealistic(
       if (e <= 0) {
         const lake = smooth(0.25, 0.6, bilinear(lakes, x, y));
         const dist = seaDist[i]! / res;
-        const far = smooth(0, 5, bilinear(offshore, x, y));
-        const depth = clamp((-e / 45) * 0.55 + far * 0.55 + fbm(x, y, 0.5, 4, res, 71) * 0.1);
+        // A plataforma continental tem larguras diferentes: nada de um contorno igual em volta.
+        const shelf = 3.2 + fbm(x, y, 0.45, 4, res, 74) * 5;
+        const far = smooth(-0.5, Math.max(1.2, shelf), bilinear(offshore, jx, jy));
+        const depth = clamp((-e / 45) * 0.55 + far * 0.55 + fbm(x, y, 0.5, 4, res, 71) * 0.18);
         let c: RGB =
           depth < 0.45
             ? mix(P.shallow, P.mid, smooth(0, 0.45, depth))
             : mix(P.mid, P.abyss, smooth(0.45, 1, depth));
+        // Dorsais e fossas do fundo, mal aparecendo através da água.
+        const floor =
+          (ridged(
+            x + fbm(x, y, 0.08, 4, res, 72) * 22,
+            y + fbm(x, y, 0.08, 4, res, 76) * 22,
+            0.045,
+            4,
+            res,
+          ) -
+            0.3) *
+            0.11 +
+          fbm(x, y, 0.22, 5, res, 73) * 0.07;
+        const k0 = 1 + floor * smooth(0.3, 0.8, depth);
+        c = [c[0] * k0, c[1] * k0, c[2] * k0];
         if (lake > 0) {
           const tint = mix(P.lake, SALT, 0.6 * bilinear(salt, x, y));
           // Mais claro na margem, mais fundo no meio.
           c = mix(c, mix(tint, P.mid, smooth(0.05, 0.5, dist) * 0.55), lake);
         }
         const shoal = 1 - smooth(0, 0.22, dist);
-        c = mix(c, P.seabed, shoal * shoal * 0.75);
+        c = mix(c, P.seabed, shoal * shoal * 0.3 * clamp(0.5 + fbm(x, y, 0.8, 3, res, 75) * 2));
         const wave =
-          (res > 20 ? (noise(x, y, 14, 80, 22) - 0.5) * 0.09 : 0) +
-          (res > 54 ? (noise(x, y, 37, 81, 49) - 0.5) * 0.05 : 0);
+          (res > 20 ? (noise(x, y, 14, 80, 22) - 0.5) * 0.04 : 0) +
+          (res > 54 ? (noise(x, y, 37, 81, 49) - 0.5) * 0.025 : 0);
         c = [c[0] * (1 + wave), c[1] * (1 + wave), c[2] * (1 + wave)];
         if (res >= DETAIL_RES && lake < 0.5) {
           const foam =
@@ -626,7 +634,7 @@ export function renderRealistic(
             Math.max(0, Math.sin(dist * 46 + noise(x, y, 5, 83) * 5)) ** 8 *
             (1 - smooth(0.03, 0.2, dist)) *
             smooth(0.4, 0.7, noise(x, y, 8, 84));
-          c = mix(c, [232, 242, 242], clamp(foam * 0.85 + surf * 0.4));
+          c = mix(c, [190, 204, 212], clamp(foam * 0.35 + surf * 0.2));
         }
         c = mix(c, SEA_ICE, smooth(-2, -8, t + fbm(x, y, 0.5, 3, res, 85) * 2));
         put(i, c);
@@ -642,7 +650,14 @@ export function renderRealistic(
       const grain = fbm(x, y, 11, 4, res, 95) * texture;
       c = mix(c, P.dry, clamp(patch * 1.6) * 0.45);
       c = mix(c, P.lush, clamp(-patch * 1.6) * 0.3 * smooth(0.25, 0.5, m));
-      const k = 1 + grain * 0.2;
+      // Manchas largas de solo, como nas fotos: nenhuma planície é de uma cor só.
+      const wide = fbm(jx, jy, 0.35, 4, res, 93);
+      c = mix(
+        c,
+        wide > 0 ? P.tundra : P.taiga,
+        clamp(Math.abs(wide) * 1.5) * 0.35 * smooth(0.2, 0.4, m),
+      );
+      const k = 1 + grain * 0.2 + wide * (m < 0.25 ? 0.18 : 0.08);
       c = [c[0] * k, c[1] * k, c[2] * k];
       if (m < 0.22 && t > 8) {
         const dune = Math.sin((x * 0.8 + y * 0.45) * 8 * Math.PI + fbm(x, y, 1.5, 3, res, 99) * 9);
@@ -655,7 +670,7 @@ export function renderRealistic(
       const shore = (1 - smooth(1, 3.2, landDist[i]! / Math.max(1, res / 32))) * smooth(-2, 4, t);
       const beach = shore * (1 - smooth(0.3, 0.8, steep));
       c = mix(c, P.beach, beach);
-      const line = 82 + Math.max(0, t) * 1.5;
+      const line = 92 + Math.max(0, t) * 1.5;
       const white = smooth(line - 8, line + 8, e + patch * 18) + smooth(-3, -11, t + patch * 4);
       const snow = clamp(white) * (1 - smooth(0.8, 1.9, steep) * 0.85);
       c = mix(c, SNOW, snow);
@@ -737,13 +752,13 @@ export function renderRealistic(
       rgb[i * 3 + 2]! *= lit;
       continue;
     }
-    const occlusion = clamp(1 + (Zs[i]! - around[i]!) * 0.09, 0.62, 1.14);
-    const sun = clamp(0.56 + (light[i]! / SUN[2]) * 0.5, 0.48, 1.34);
-    const lit = sun * occlusion * (1 - shadow[i]! * 0.26);
+    const occlusion = clamp(1 + (Zs[i]! - around[i]!) * 0.06, 0.74, 1.1);
+    const sun = clamp(0.68 + (light[i]! / SUN[2]) * 0.34, 0.62, 1.22);
+    const lit = sun * occlusion * (1 - shadow[i]! * 0.16);
     const shade = clamp(1 - lit);
     rgb[i * 3]! *= lit;
     rgb[i * 3 + 1]! *= lit * (1 + shade * 0.03);
-    rgb[i * 3 + 2]! *= lit * (1 + shade * 0.2);
+    rgb[i * 3 + 2]! *= lit * (1 + shade * 0.12);
   }
 
   // ---- 8. árvores e construções (carimbadas, com sombra) ----
@@ -784,7 +799,7 @@ export function renderRealistic(
 
   if (res >= DETAIL_RES) {
     // Uma árvore por casa de uma grade fixa no planeta (igual em todos os blocos).
-    const wanted = fantasy ? Math.max(0.072, 4.2 / res) : Math.max(0.038, 2.4 / res);
+    const wanted = fantasy ? Math.max(0.05, 3 / res) : Math.max(0.036, 2.4 / res);
     const around360 = Math.round(COLS / wanted);
     const step = COLS / around360;
     const gy1 = Math.ceil((oy + H) / res / step);
@@ -805,30 +820,11 @@ export function renderRealistic(
         const k = shadeAt(i) ** 1.7 * (0.9 + hash(id, gy, 9) * 0.2);
         const base = conifer ? P.pine : P.leaf;
         const tone = (f: number): RGB => [base[0] * k * f, base[1] * k * f, base[2] * k * f];
-        ellipse(px + size * 0.45, py + size * 0.3, size * 0.62, size * 0.4, () => SHADE, 0.42);
-        if (fantasy && conifer && size > 5) {
-          // Pinheiro em pé, em três saias.
-          for (let s = 0; s < 3; s++) {
-            const top = py - size * (0.45 + s * 0.38);
-            const w = size * (0.62 - s * 0.13);
-            const hh = size * 0.68;
-            for (let yy = Math.floor(top - hh / 2); yy <= top + hh / 2; yy++) {
-              const half = w * clamp((yy - (top - hh / 2)) / hh);
-              for (let xx = Math.floor(px - half - 1); xx <= px + half + 1; xx++) {
-                const u = (xx + 0.5 - px) / Math.max(0.5, half);
-                const cover = clamp(half - Math.abs(xx + 0.5 - px) + 0.5);
-                blend(xx, yy, tone(1.3 - clamp(u * 0.5 + 0.5) * 0.65 + s * 0.06), cover);
-              }
-            }
-          }
-        } else {
-          const lift = fantasy ? size * 0.3 : 0;
-          ellipse(px, py - lift, size * 0.55, size * 0.52, (u, v) =>
-            tone(
-              1.02 - u * 0.3 - v * 0.34 + (hash(id, gy, ((u + 2) * 9 + v * 47) | 0) - 0.5) * 0.25,
-            ),
-          );
-        }
+        ellipse(px + size * 0.4, py + size * 0.25, size * 0.6, size * 0.4, () => SHADE, 0.26);
+        // Copa vista de cima.
+        ellipse(px, py, size * 0.55, size * 0.52, (u, v) =>
+          tone(1 - u * 0.16 - v * 0.18 + (hash(id, gy, ((u + 2) * 9 + v * 47) | 0) - 0.5) * 0.22),
+        );
       }
 
     const capitals = new Set(map.states.map((s) => s.capital));
@@ -885,11 +881,11 @@ export function renderRealistic(
         const h = s * 0.26;
         const l = shadeAt(iy * W + ix);
         ellipse(hx + w * 0.5, hy + h * 0.9, w * 0.8, h * 0.6, () => SHADE, 0.4);
-        box(hx - w / 2, hy, w, h, [204 * l, 188 * l, 156 * l]);
+        box(hx - w / 2, hy, w, h, [168 * l, 160 * l, 144 * l]);
         for (let j = 0; j < h; j++) {
           const half = w * 0.62 * (j / h);
-          box(hx - half, hy - h + j, half, 1, [180 * l, 92 * l, 64 * l]);
-          box(hx, hy - h + j, half, 1, [128 * l, 62 * l, 48 * l]);
+          box(hx - half, hy - h + j, half, 1, [146 * l, 104 * l, 86 * l]);
+          box(hx, hy - h + j, half, 1, [108 * l, 80 * l, 70 * l]);
         }
       }
       if (!big) continue;
@@ -925,8 +921,8 @@ export function renderRealistic(
         const roof = w * 1.25;
         for (let j = 0; j < roof; j++) {
           const half = w * 0.66 * (j / roof);
-          box(tx - half, top - roof + j, half, 1, [178, 66, 52]);
-          box(tx, top - roof + j, half, 1, [112, 40, 38]);
+          box(tx - half, top - roof + j, half, 1, [128, 96, 86]);
+          box(tx, top - roof + j, half, 1, [90, 66, 62]);
         }
         box(tx - w * 0.07, top + h * 0.28, w * 0.14, h * 0.16, [40, 32, 28]);
       }
@@ -935,15 +931,14 @@ export function renderRealistic(
 
   // ---- 9. cor final ----
   const out = new Uint8ClampedArray(OW * OH * 4);
-  const warm: RGB = fantasy ? [1.04, 1.01, 0.96] : [1, 1, 1];
-  const contrast = fantasy ? 0.18 : 0.1;
+  const contrast = 0.06;
   for (let y = 0; y < OH; y++)
     for (let x = 0; x < OW; x++) {
       const i = ((y + M) * W + x + M) * 3;
       const o = (y * OW + x) * 4;
       for (let k = 0; k < 3; k++) {
         const v = rgb[i + k]! / 255;
-        out[o + k] = (v + contrast * v * (1 - v) * (2 * v - 1)) * 255 * warm[k]!;
+        out[o + k] = (v + contrast * v * (1 - v) * (2 * v - 1)) * 255;
       }
       out[o + 3] = 255;
     }

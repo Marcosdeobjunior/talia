@@ -83,6 +83,7 @@ uniform vec3 sun;      // direção do sol no planeta (modo dia e noite)
 uniform float clouds;  // 1 = nuvens
 uniform float time;
 uniform float cloudFade; // de perto, as nuvens somem (para ver o chão)
+uniform float photo;   // 1 = satélite: céu estrelado, ar fino e cores da própria imagem
 const float PI = 3.14159265;
 
 float hash(vec3 p) {
@@ -121,13 +122,25 @@ void main() {
   vec3 L = night > 0.5 ? normalize(sun) : normalize(-0.45 * R + 0.5 * U + 0.74 * V);
   // Fundo: espaço escuro, liso.
   vec3 col = mix(vec3(0.051, 0.086, 0.149), vec3(0.016, 0.027, 0.051), clamp(length(gl_FragCoord.xy - c) / max(size.x, size.y) * 1.4, 0.0, 1.0));
+  // Estrelas paradas na tela, poucas e de brilhos diferentes.
+  if (photo > 0.5) {
+    col = vec3(0.012, 0.012, 0.016);
+    vec2 cell = floor(gl_FragCoord.xy / 2.0);
+    float star = hash(vec3(mod(cell, 289.0), 7.0));
+    if (star > 0.998) col += vec3(0.75, 0.78, 0.85) * (star - 0.998) / 0.002 * 0.5;
+  }
   if (r2 > 1.0) {
     // Halo da atmosfera, mais forte do lado do sol.
     float d = sqrt(r2);
     float a = clamp((1.12 - d) / 0.12, 0.0, 1.0);
     vec3 edge = normalize(p.x * R + p.y * U);
     float lit = night > 0.5 ? clamp(dot(edge, L) * 0.8 + 0.35, 0.0, 1.0) : 1.0;
-    col = mix(col, vec3(0.40, 0.66, 1.0), a * a * 0.6 * lit);
+    if (photo > 0.5) {
+      float thin = clamp((1.05 - d) / 0.05, 0.0, 1.0);
+      col = mix(col, vec3(0.46, 0.66, 0.98), thin * thin * 0.75 * lit);
+    } else {
+      col = mix(col, vec3(0.40, 0.66, 1.0), a * a * 0.6 * lit);
+    }
     gl_FragColor = vec4(col, 1.0);
     return;
   }
@@ -163,7 +176,7 @@ void main() {
   vec3 E = vec3(-sin(lon), cos(lon), 0.0);
   vec3 Nn = vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat));
   // Relevo exagerado só o bastante para ler as serras (sem buracos pretos).
-  float k = 9.0 * land;
+  float k = (photo > 0.5 ? 3.5 : 9.0) * land; // a imagem já vem sombreada
   vec2 grad = clamp(vec2(he - hw, hn - hs), -0.06, 0.06);
   vec3 Np = normalize(N - k * (grad.x * E + grad.y * Nn));
   float flatLit = max(dot(N, L), 0.0);
@@ -172,9 +185,10 @@ void main() {
   diff = max(diff, flatLit * 0.45);
   float ambient = night > 0.5 ? 0.06 : 0.32;
   vec3 lit = t * (ambient + diff * (night > 0.5 ? 1.05 : 0.82));
+  if (photo > 0.5 && night < 0.5) lit = t * (0.55 + diff * 0.56);
   // Sol refletido no mar.
   float sea = 1.0 - land;
-  float spec = pow(max(dot(N, normalize(L + V)), 0.0), 70.0) * 0.55 * sea;
+  float spec = pow(max(dot(N, normalize(L + V)), 0.0), 70.0) * (photo > 0.5 ? 0.08 : 0.55) * sea;
   lit += vec3(1.0, 0.96, 0.86) * spec;
   // Noite: luzes das cidades acendem no lado escuro.
   if (night > 0.5) {
@@ -198,7 +212,13 @@ void main() {
   // Atmosfera de lado (borda azulada).
   float rim = pow(1.0 - z, 3.0) * 0.6;
   float rimLit = night > 0.5 ? clamp(dot(N, L) + 0.3, 0.0, 1.0) : 1.0;
-  gl_FragColor = vec4(lit * (1.0 - rim) + vec3(0.55, 0.75, 1.0) * rim * rimLit, 1.0);
+  vec3 haze = vec3(0.55, 0.75, 1.0);
+  if (photo > 0.5) {
+    // Névoa azul do ar, que engrossa até a borda.
+    rim = clamp(pow(1.0 - z, 2.0) * 0.75 + 0.04, 0.0, 1.0);
+    haze = vec3(0.34, 0.48, 0.78);
+  }
+  gl_FragColor = vec4(lit * (1.0 - rim) + haze * rim * rimLit, 1.0);
 }
 `;
 
@@ -269,6 +289,7 @@ function makeGl(canvas: HTMLCanvasElement) {
       clouds: u("clouds"),
       time: u("time"),
       cloudFade: u("cloudFade"),
+      photo: u("photo"),
     };
   } catch {
     return null;
@@ -317,8 +338,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   );
   const [spin, setSpin] = useState(false);
   const [night, setNight] = useGlobeFlag("talia.globo.noite", false);
-  const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", true);
-  const [refLines, setRefLines] = useGlobeFlag("talia.globo.linhas", true);
+  const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", false);
+  const [refLines, setRefLines] = useGlobeFlag("talia.globo.linhas", false);
   const [query, setQuery] = useState("");
   /** Longitude do sol no modo dia e noite (fica parada no planeta). */
   const sunLon = useRef(-0.9);
@@ -561,6 +582,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     gl.uniform1f(g.clouds, f.clouds ? 1 : 0);
     gl.uniform1f(g.cloudFade, Math.max(0, Math.min(1, 1.6 - rot.current.zoom * 0.55)));
     gl.uniform1f(g.time, clock.current / 1000);
+    gl.uniform1f(g.photo, props.current.style === "satelite" ? 1 : 0);
     // Longe, a textura comum (a nítida, reduzida, chiaria); de perto, a nítida.
     const useHi = g.hiReady && Math.min(w, h) * rot.current.zoom * dpr * DEG > TEX * 1.15;
     if (useHi !== g.usingHi) {
@@ -656,12 +678,17 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       ctx.setLineDash([]);
       return last;
     };
-    ctx.strokeStyle = "rgba(255,255,255,0.11)";
-    ctx.lineWidth = 0.8;
-    for (let lat = -60; lat <= 60; lat += 30)
-      if (lat !== 0) line(Array.from({ length: 73 }, (_, i) => [(i * 5 - 180) * DEG, lat * DEG]));
-    for (let lon = -180; lon < 180; lon += 30)
-      line(Array.from({ length: 37 }, (_, i) => [lon * DEG, (i * 5 - 90) * DEG]));
+    // No satélite, a grade só com a camada ligada e os nomes sem serifa.
+    const photo = q.style === "satelite";
+    const face = photo ? '"Inter", "Segoe UI", system-ui, sans-serif' : "Georgia, serif";
+    if (!photo || q.layers.grade) {
+      ctx.strokeStyle = "rgba(255,255,255,0.11)";
+      ctx.lineWidth = 0.8;
+      for (let lat = -60; lat <= 60; lat += 30)
+        if (lat !== 0) line(Array.from({ length: 73 }, (_, i) => [(i * 5 - 180) * DEG, lat * DEG]));
+      for (let lon = -180; lon < 180; lon += 30)
+        line(Array.from({ length: 37 }, (_, i) => [lon * DEG, (i * 5 - 90) * DEG]));
+    }
     if (f.refLines) {
       // Equador, trópicos e círculos polares, com o nome na ponta visível.
       const refs: [number, string, number[], string][] = [
@@ -672,7 +699,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         [-66.56, "Círculo Polar Antártico", [2, 5], "rgba(170,220,255,0.5)"],
       ];
       ctx.lineWidth = 1.1;
-      ctx.font = "italic 500 10.5px Georgia, serif";
+      ctx.font = `italic 500 10.5px ${face}`;
       ctx.textBaseline = "bottom";
       ctx.textAlign = "left";
       for (const [lat, name, dash, color] of refs) {
@@ -710,12 +737,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.25) * 3);
         const fs = Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2);
         // Curvo ao longo do território (acompanhando a esfera), quando couber.
-        const path = l.path ? onScreen(l.path, 0.25) : null;
+        const path = l.path && !photo ? onScreen(l.path, 0.25) : null;
         if (
           path &&
           textOnPath(ctx, s.name.toUpperCase(), path.pts, {
-            font: `600 ${fs}px Georgia, serif`,
-            fill: "#f4ecdc",
+            font: `600 ${fs}px ${face}`,
+            fill: photo ? "#ffffff" : "#f4ecdc",
             halo: "rgba(8,12,20,0.72)",
             spacing: fs * 0.45,
             free,
@@ -725,20 +752,20 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           return;
         // Reto no centro; sem lugar livre (outro nome ali), um pouco menor.
         let size = fs;
-        ctx.font = `600 ${size}px Georgia, serif`;
-        let text = s.name.toUpperCase().split("").join(" ");
+        ctx.font = `600 ${size}px ${face}`;
+        let text = photo ? s.name : s.name.toUpperCase().split("").join(" ");
         let tw = ctx.measureText(text).width;
         if (!free(pt.x - tw / 2, pt.y - size / 2, tw, size)) {
           size = Math.max(10, Math.round(fs * 0.72));
-          ctx.font = `600 ${size}px Georgia, serif`;
-          text = s.name.toUpperCase().split("").join("\u2009");
+          ctx.font = `600 ${size}px ${face}`;
+          text = photo ? s.name : s.name.toUpperCase().split("").join("\u2009");
           tw = ctx.measureText(text).width;
         }
         placed.push([pt.x - tw / 2, pt.y - size / 2, pt.x + tw / 2, pt.y + size / 2]);
         ctx.lineWidth = 3;
         ctx.strokeStyle = "rgba(8,12,20,0.72)";
         ctx.strokeText(text, pt.x, pt.y);
-        ctx.fillStyle = "#f4ecdc";
+        ctx.fillStyle = photo ? "#ffffff" : "#f4ecdc";
         ctx.fillText(text, pt.x, pt.y);
       });
       ctx.globalAlpha = 1;
@@ -769,7 +796,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           ctx.stroke();
         }
         if (q.layers.rotulos && (cap || sel || (L3 && zoom > 0.9)) && pt.depth > 0.3) {
-          ctx.font = `${cap ? "700 12.5px" : "500 11px"} Georgia, serif`;
+          ctx.font = `${cap ? "700 12.5px" : "500 11px"} ${face}`;
           const tw = ctx.measureText(b.name).width;
           if (!cap && !sel && !free(pt.x + 7, pt.y - 13, tw, 14)) continue;
           placed.push([pt.x + 7, pt.y - 13, pt.x + 7 + tw, pt.y + 1]);
@@ -795,7 +822,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         placed.push([pt.x - r, pt.y - r, pt.x + r, pt.y + r]);
         // De perto, o nome embaixo do ícone (onde couber).
         if (q.layers.rotulos && zoom > 1.6 && pt.depth > 0.4) {
-          ctx.font = "italic 500 10.5px Georgia, serif";
+          ctx.font = `italic 500 10.5px ${face}`;
           const tw = ctx.measureText(m.name).width;
           if (free(pt.x - tw / 2, pt.y + r + 2, tw, 12)) {
             placed.push([pt.x - tw / 2, pt.y + r + 2, pt.x + tw / 2, pt.y + r + 14]);
@@ -875,8 +902,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         const pt = project(...toLonLat(l.x, l.y));
         if (!pt || pt.depth < 0.35) continue;
         const fs = l.big ? Math.max(10, Math.min(16, span * 0.1)) : 10.5;
-        const font = `italic ${l.big ? 600 : 500} ${fs}px Georgia, serif`;
-        const text = l.big ? l.name.toUpperCase() : l.name;
+        const font = `italic ${l.big ? 600 : 500} ${fs}px ${face}`;
+        const text = l.big && !photo ? l.name.toUpperCase() : l.name;
         const fill = l.water ? "#bfe0ff" : "#f1e3c8";
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.35) * 3);
         // Cordilheiras (e o que tem direção): o nome segue a forma e a curva da
@@ -948,7 +975,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           const n = placed.length;
           if (
             textOnPath(ctx, name, path.pts, {
-              font: `italic 600 ${ppd > 9 ? 11.5 : 10}px Georgia, serif`,
+              font: `italic 600 ${ppd > 9 ? 11.5 : 10}px ${face}`,
               fill: "#cfe6ff",
               halo: "rgba(8,20,32,0.75)",
               spacing: 0.6,

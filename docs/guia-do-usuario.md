@@ -1486,7 +1486,8 @@ inventados) e **estradas** entre elas.
   aproxima e **⟳** faz o planeta girar sozinho; nomes de reinos e cidades aparecem no lado
   visível, com luz, atmosfera e as linhas de latitude e longitude. Clicar numa cidade abre o
   **Editar povoado**; num reino, seleciona o reino. As ferramentas de edição ficam no modo Plano.
-- **No globo:** o relevo é iluminado de verdade, o mar brilha com o sol, há **nuvens** (☁, andam
+- **No globo:** o relevo é iluminado de verdade, o mar brilha com o sol (pouco no Satélite, que
+  tem céu estrelado e atmosfera fina), há **nuvens** opcionais (☁, desligadas de início; andam
   devagar e somem ao aproximar) e atmosfera; **☾ Dia e noite** deixa o sol parado no planeta, com o
   lado escuro e as **luzes das cidades** acesas (mais fortes nas maiores); **◎** mostra o equador,
   os trópicos e os círculos polares com nome. Aparecem também os ícones dos marcadores (com nome de
@@ -1532,7 +1533,7 @@ inventados) e **estradas** entre elas.
   nas bordas.
 - Depois de editar o terreno ou gerar, clima, rios e fronteiras se refazem **em segundo plano**
   (aviso "Refazendo…" no alto); o mapa continua respondendo enquanto isso.
-- **Estilo:** **Satélite** (o padrão: cores naturais e relevo realista, com serras, neve, praias,
+- **Estilo:** **Satélite** (o padrão: cores de foto de satélite, discretas, e relevo realista, com serras, neve, praias,
   águas rasas e gelo nos polos; de perto, na **Fantasia**, aparecem árvores, casas e o castelo das
   capitais, e na época **Real**, lavouras e quarteirões. A imagem nítida é desenhada aos poucos:
   depois de gerar ou editar o mapa, a versão simples ou a anterior fica na tela por alguns

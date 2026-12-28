@@ -12,7 +12,7 @@ import { PX_HI } from "./worldRender";
 import { COLS } from "./worldgen";
 
 /** Muda quando o desenho do fundo muda (invalida as imagens guardadas). */
-const VERSION = 3;
+const VERSION = 4;
 
 const fileOf = (mode: string) => `${CACHE_DIR}/mapa-nitido-${mode}`;
 

@@ -123,4 +123,27 @@ describe("renderRealistic", () => {
     for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! + 10 > img.data[i + 2]!) land++;
     expect(land / (img.W * img.H)).toBeLessThan(0.001);
   });
+
+  it("tem cores de foto de satélite: mar azul e terra discreta", async () => {
+    await yieldToEvents();
+    const img = renderRealistic(map, d, around(16, 10), 10);
+    let sea = 0;
+    let cyan = 0;
+    let land = 0;
+    let vivid = 0;
+    for (let i = 0; i < img.data.length; i += 4) {
+      const [r, g, b] = [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!];
+      if (b > r + 25 && b > g) sea++;
+      else if (g > r + 25 && b > r + 25)
+        cyan++; // água turquesa
+      else {
+        land++;
+        const max = Math.max(r, g, b);
+        if (max > 40 && max < 225 && (max - Math.min(r, g, b)) / max > 0.45) vivid++;
+      }
+    }
+    expect(sea + land).toBeGreaterThan(0);
+    expect(cyan / (img.W * img.H)).toBeLessThan(0.002);
+    expect(vivid / Math.max(1, land)).toBeLessThan(0.03);
+  });
 });

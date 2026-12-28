@@ -598,8 +598,11 @@ direções e bustrofédon).
   (`drawWorld`); o desenho só cava os vales e garante chão sob cidades e estradas.
 - Visual do mapa: o estilo padrão é `satelite`; em relevo e biomas o sombreamento é por luz de
   Lambert (sol baixo no noroeste + luz do céu) sobre o gradiente do relevo. `drawWorld` recebe
-  `style`: no satélite não há linha de costa (o desenho já tem praia e raso) e os rios são mais
-  finos, em duas passadas; nos outros, três (margem, água, brilho nos largos). Ícones dos marcadores em `ui/map/mapIcons.tsx` (caminhos SVG 24×24
+  `style`: no satélite, nas duas épocas, vale o visual de globo (`EARTH_LINES`): sem linha de
+  costa nem rosa dos ventos, rios finos numa passada só, fronteiras contínuas claras e nomes sem
+  serifa em branco; nos outros, rios em três passadas (margem, água, brilho nos largos). No globo,
+  o uniforme `photo` dá céu estrelado, atmosfera fina e sombreado mais leve, e a grade só aparece
+  com a camada ligada. Ícones dos marcadores em `ui/map/mapIcons.tsx` (caminhos SVG 24×24
   usados como `Path2D` no canvas e como `<svg>` na interface, com a cor da categoria).
 - Resolução: imagem rápida do planeta com `PX = 2` pixels por célula; o detalhe de perto começa a
   1,15 × `PX_HI` (até 40 px por célula); o globo usa textura de `TEX = 6` e o detalhe a 1,15 × `TEX`

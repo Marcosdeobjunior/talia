@@ -435,7 +435,7 @@ function WorldEditor({
     provincias: true,
     marcadores: true,
     geografia: true,
-    grade: true,
+    grade: false,
   });
   const [brush, setBrush] = useState(8);
   const [brushKind, setBrushKind] = useState<BrushKind>("terra");
