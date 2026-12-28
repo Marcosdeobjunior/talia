@@ -615,12 +615,13 @@ direções e bustrofédon).
 - Planeta realista (globo no estilo Satélite, `world/planet/` + `ui/map/planet/`): `planetInput`
   tira do mundo altura, chuva, temperatura, lagos e rios; `planet.worker.ts` (`runPlanetJob`)
   calcula texturas em cubo-esfera (altura em km com erosão fluvial, água e rios, clima, nuvens e
-  luzes das cidades), primeiro um rascunho (512 por face) e depois o completo (1024). `store.ts`
+  luzes das cidades), entregando cada resolução (256, 512 e 1024 por face) assim que fica pronta. `store.ts`
   mantém um planeta só, compartilhado entre as telas, e `cache.ts` o guarda em
   `.talia/cache/`; cidades novas refazem só as luzes. O desenho é um WebGL2 próprio (`shader.ts`,
   `renderer.ts`), num segundo canvas sobre o do globo comum, com a mesma câmera; fronteiras,
   províncias e rotas vêm do desenho vetorial (`linesOnly`) como textura por cima. Enquanto o
-  planeta não fica pronto, durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
+  primeiro planeta de um mundo novo não sai, `MapLoading` cobre o globo (e o mapa plano, enquanto
+  não há imagem de satélite); durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,

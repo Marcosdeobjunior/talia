@@ -13,6 +13,8 @@ import { polarCell, PX_HI } from "../../world/worldRender";
 import { drawWorld } from "./worldDraw";
 import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
+import { cloudAmount } from "./planet/camera";
+import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
 import { textOnPath } from "./mapText";
 import { GlobeCpu, type GlobeProps } from "./GlobeCpu";
@@ -350,6 +352,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   if (p.dirty && !painting) setPainting(true);
   else if (!p.busy && !p.dirty && painting) setPainting(false);
   const planet = usePlanet(p.map, p.derived, satellite && !painting && planetSupported(), !!p.busy);
+  // Mundo recém-gerado: enquanto o primeiro planeta não sai, um aviso no lugar do
+  // globo comum (em um mundo já mostrado, ele segue na tela enquanto se refaz).
+  const [shownSeed, setShownSeed] = useState<number | null>(null);
+  const seed = p.map.options.seed;
+  if (planet.result && shownSeed !== seed) setShownSeed(seed);
+  const covering = planet.preparing && !painting && shownSeed !== seed;
   /** O quadro está saindo do planeta realista (e não do desenho comum). */
   const onPlanet = useRef(false);
   const [night, setNight] = useGlobeFlag("talia.globo.noite", false);
@@ -601,7 +609,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           ? { lon: sunLon.current, lat: 12 * DEG }
           : { lon: rot.current.lon - 0.75, lat: 14 * DEG },
         // de perto as nuvens rareiam, para ver o chão
-        clouds: f.clouds ? Math.max(0.08, Math.min(1, (START_ZOOM / zoom) ** 1.6)) : 0,
+        clouds: f.clouds ? cloudAmount(zoom) : 0,
         cloudTurn: clock.current / 500_000,
         rivers: props.current.layers.rios,
         grid: !!props.current.layers.grade,
@@ -625,7 +633,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       Math.sin(sLat),
     );
     gl.uniform1f(g.clouds, f.clouds ? 1 : 0);
-    gl.uniform1f(g.cloudFade, Math.max(0, Math.min(1, 1.6 - rot.current.zoom * 0.55)));
+    gl.uniform1f(g.cloudFade, cloudAmount(rot.current.zoom));
     gl.uniform1f(g.time, clock.current / 1000);
     gl.uniform1f(g.photo, props.current.style === "satelite" ? 1 : 0);
     // Longe, a textura comum (a nítida, reduzida, chiaria); de perto, a nítida.
@@ -1809,9 +1817,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           direito) gira o planeta.
         </p>
       )}
-      {planet.preparing && !editing && (
+      {covering && <MapLoading>Preparando o planeta…</MapLoading>}
+      {planet.preparing && !covering && !editing && (
         <p className="globe-edit-hint" role="status">
-          Preparando o planeta realista…
+          Atualizando o planeta…
         </p>
       )}
       <div className="globe-scale" ref={scaleEl} aria-label="Escala no centro do globo">

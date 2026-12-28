@@ -39,6 +39,7 @@ import { MarkerDialog } from "./MarkerDialog";
 import { StateDialog } from "./StateDialog";
 import { ClimateDialog } from "./ClimateDialog";
 import { GlobeView } from "./GlobeView";
+import { MapLoading } from "./MapLoading";
 import { makeMarkovNamer, nameBase } from "../../world/names";
 import {
   BIOMES,
@@ -2072,6 +2073,10 @@ function WorldEditor({
           onPointerLeave={() => setHover("")}
           onWheel={onWheel}
         />
+        {/* No Satélite, a versão simples (provisória) não chega a aparecer. */}
+        {!globe && !poles && alt !== "atlas" && mode === "satelite" && sharp === base && (
+          <MapLoading>Desenhando o mapa…</MapLoading>
+        )}
         {!poles && tool === "terreno" && (
           <div className="wm-terrain" role="toolbar" aria-label="Editar terreno">
             <h3>Editar terreno</h3>

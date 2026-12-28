@@ -14562,3 +14562,37 @@ tr:hover .lx-actions .icon-btn,
 .plot-radial:focus {
   outline: none;
 }
+
+/* Mundo novo ainda sendo desenhado: nada do desenho provisório aparece. */
+.wm-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #03060e;
+  color: #cfd9e6;
+  font-size: 13.5px;
+  pointer-events: none;
+}
+.wm-loading span {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #3c6ea5, #143052 55%, #060d1a 100%);
+  box-shadow: 0 0 24px rgba(96, 156, 230, 0.35);
+  animation: wm-loading-pulse 1.8s ease-in-out infinite;
+}
+@keyframes wm-loading-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wm-loading span {
+    animation: none;
+  }
+}

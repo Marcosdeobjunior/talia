@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planetCamera, planetDir } from "./camera";
+import { cloudAmount, planetCamera, planetDir } from "./camera";
 
 const dot = (a: readonly number[], b: readonly number[]) =>
   a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
@@ -24,5 +24,16 @@ describe("câmera do planeta", () => {
       [c.r, c.u],
     ] as const)
       expect(dot(a, b)).toBeCloseTo(0, 6);
+  });
+});
+
+describe("nuvens pelo zoom", () => {
+  it("cheias de longe, somem ao aproximar", () => {
+    expect(cloudAmount(0.3)).toBe(1);
+    expect(cloudAmount(0.42)).toBe(1);
+    expect(cloudAmount(0.8)).toBeGreaterThan(0.2);
+    expect(cloudAmount(0.8)).toBeLessThan(0.8);
+    expect(cloudAmount(1.2)).toBe(0);
+    expect(cloudAmount(5)).toBe(0);
   });
 });

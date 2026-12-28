@@ -1488,10 +1488,10 @@ inventados) e **estradas** entre elas.
   **Editar povoado**; num reino, seleciona o reino. As ferramentas de edição ficam no modo Plano.
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
-  início; rareiam ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
+  início; somem sozinhas ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
   cidades** (mais fortes nas capitais). Na primeira vez (e depois de mudar o terreno) o app prepara
-  o planeta, o que pode levar um minuto ou mais: aparece “Preparando o planeta realista…” e, até
-  lá, o globo comum; o resultado fica guardado no projeto. Ao pintar o terreno no globo, o desenho
+  o planeta: num mundo novo aparece “Preparando o planeta…”, a primeira versão sai em segundos e a
+  completa em um minuto ou mais; o resultado fica guardado no projeto. Ao pintar o terreno no globo, o desenho
   comum acompanha o pincel.
 - **No globo, demais estilos:** o relevo é iluminado, o mar brilha com o sol, há atmosfera,
   **nuvens** opcionais (☁) e **☾ Dia e noite**.
