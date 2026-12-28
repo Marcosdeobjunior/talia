@@ -76,18 +76,98 @@ function fbm(x: number, y: number, f: number, octaves: number, res: number, seed
   return norm ? sum / norm : 0;
 }
 
+/*
+ * O relevo usa ruído de gradiente em 3D, sobre um cilindro (a longitude dá a volta sozinha) e
+ * girado a cada oitava. O ruído de valor acima é uma grade reta: bom para manchas de cor, mas nas
+ * cristas das serras ele aparece como quadriculado.
+ */
+const TAU = Math.PI * 2;
+const RADIUS = COLS / TAU;
+
+/** Um dos 12 gradientes das arestas do cubo (Perlin), sorteado pelo canto. */
+function corner(a: number, b: number, c: number, x: number, y: number, z: number) {
+  const h = (hash(a, b, c) * 16) | 0;
+  const u = h < 8 ? x : y;
+  const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
+  return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+}
+const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Ruído de gradiente em cerca de −1..1. */
+function perlin(x: number, y: number, z: number) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const zi = Math.floor(z);
+  const fx = x - xi;
+  const fy = y - yi;
+  const fz = z - zi;
+  const u = fade(fx);
+  const v = fade(fy);
+  const near = lerp(
+    lerp(corner(xi, yi, zi, fx, fy, fz), corner(xi + 1, yi, zi, fx - 1, fy, fz), u),
+    lerp(corner(xi, yi + 1, zi, fx, fy - 1, fz), corner(xi + 1, yi + 1, zi, fx - 1, fy - 1, fz), u),
+    v,
+  );
+  const far = lerp(
+    lerp(corner(xi, yi, zi + 1, fx, fy, fz - 1), corner(xi + 1, yi, zi + 1, fx - 1, fy, fz - 1), u),
+    lerp(
+      corner(xi, yi + 1, zi + 1, fx, fy - 1, fz - 1),
+      corner(xi + 1, yi + 1, zi + 1, fx - 1, fy - 1, fz - 1),
+      u,
+    ),
+    v,
+  );
+  return lerp(near, far, fade(fz));
+}
+
+/** Ponto do planeta (em células) → ponto no cilindro, já girado (fora dos eixos da grade). */
+const POINT: [number, number, number] = [0, 0, 0];
+function cylinder(x: number, y: number) {
+  const a = (x / COLS) * TAU;
+  const px = Math.cos(a) * RADIUS;
+  const pz = Math.sin(a) * RADIUS;
+  POINT[0] = 0.8 * px - 0.36 * y + 0.48 * pz;
+  POINT[1] = 0.6 * px + 0.48 * y - 0.64 * pz;
+  POINT[2] = 0.8 * y + 0.6 * pz;
+  return POINT;
+}
+
+/** Soma de oitavas de ruído de gradiente, em cerca de −1..1 (como `fbm`, para o relevo). */
+function hills(x: number, y: number, f: number, octaves: number, res: number, seed = 0) {
+  let [px, py, pz] = cylinder(x, y);
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  for (let o = 0; o < octaves && f <= res * 0.7; o++) {
+    const k = seed * 17.31 + o * 5.17;
+    sum += perlin(px * f + k, py * f - k, pz * f + k * 0.5) * amp;
+    norm += amp;
+    // Gira um pouco a cada oitava, para as grades não se somarem.
+    [px, py] = [0.8 * px - 0.6 * py, 0.6 * px + 0.8 * py];
+    [py, pz] = [0.8 * py - 0.6 * pz, 0.6 * py + 0.8 * pz];
+    f *= 2.07;
+    amp *= 0.52;
+  }
+  return norm ? clamp((sum / norm) * 1.5, -1, 1) : 0;
+}
+
 /** Multifractal de cristas: picos com espinhaços. */
-function ridged(x: number, y: number, f: number, octaves: number, res: number) {
+export function ridged(x: number, y: number, f: number, octaves: number, res: number) {
+  let [px, py, pz] = cylinder(x, y);
   let sum = 0;
   let amp = 0.5;
   let weight = 1;
   let norm = 0;
   for (let o = 0; o < octaves && f <= res * 0.5; o++) {
-    let n = 1 - Math.abs(noise(x, y, f, 40 + o) * 2 - 1);
+    const k = 40 + o * 7.77;
+    let n = 1 - Math.min(1, Math.abs(perlin(px * f + k, py * f - k, pz * f + k * 0.5)) * 1.9);
     n *= n * weight;
     weight = clamp(n * 1.8);
     sum += n * amp;
     norm += amp;
+    [px, py] = [0.8 * px - 0.6 * py, 0.6 * px + 0.8 * py];
+    [py, pz] = [0.8 * py - 0.6 * pz, 0.6 * py + 0.8 * pz];
     f *= 2.1;
     amp *= 0.55;
   }
@@ -451,6 +531,8 @@ export function renderRealistic(
   };
   for (const r of rivers)
     along(r, (px, py, fromMouth) => {
+      // No gelo não há vale nem foz à mostra (viravam um risco escuro no polo).
+      if (d.tempC[cellAt((px + ox) / res, (py + oy) / res)]! < -6) return;
       stamp(bed, px, py, res * 0.02, res * 0.16);
       if (r.mouth && fromMouth < 0.7) stamp(water, px, py, res * 0.03, Math.max(1, res * 0.03));
     });
@@ -467,25 +549,31 @@ export function renderRealistic(
       const i = py * W + px;
       const x = X(px);
       const y = Y(py);
-      const wx = x + fbm(x, y, 0.9, 5, res, 1) * 0.4;
-      const wy = y + fbm(x, y, 0.9, 5, res, 9) * 0.4;
+      const wx = x + hills(x, y, 0.9, 5, res, 1) * 0.4;
+      const wy = y + hills(x, y, 0.9, 5, res, 9) * 0.4;
       let e = cubic(heights, wx, wy) - SEA;
       // O recorte só vale perto de uma costa da grade: no mar aberto e raso, o
       // ruído inventaria ilhotas.
       const near =
         (1 - smooth(3, 13, Math.abs(e))) * (1 - smooth(0.6, 2, bilinear(offshore, wx, wy)));
-      if (near > 0) e += near * fbm(wx, wy, 1.6, 8, res, 17) * 7;
+      if (near > 0) e += near * hills(wx, wy, 1.6, 8, res, 17) * 7;
       if (e > 0) {
         const rg = bilinear(rough, wx, wy);
         const inland = smooth(0, 10, e);
         if (rg > 0) {
-          const mx = wx + fbm(wx, wy, 0.7, 3, res, 25) * 0.45;
-          const my = wy + fbm(wx, wy, 0.7, 3, res, 33) * 0.45;
-          const peaks = ridged(mx, my, 0.45, 3, res) - 0.22;
+          // Entorta bem o desenho: as serras serpenteiam em vez de seguir em fileiras.
+          const mx = wx + hills(wx, wy, 0.4, 3, res, 25) * 1.3;
+          const my = wy + hills(wx, wy, 0.4, 3, res, 33) * 1.3;
+          // Trechos mais altos e trechos quase sem cristas, para as cadeias não se repetirem.
+          const range = 0.05 + 1.3 * smooth(-0.18, 0.36, hills(wx, wy, 0.3, 3, res, 41));
+          // Poucas cristas largas (a espinha da serra) e as miúdas só em cima delas.
+          const spine = ridged(mx, my, 0.27, 3, res);
+          const spurs = ridged(mx, my, 0.9, 3, res) * smooth(0.12, 0.45, spine);
+          const peaks = (spine * 1.15 + spurs * 0.4 - 0.26) * range;
           e = e * (1 - 0.3 * rg * inland) + inland * rg * peaks * (fantasy ? 92 : 78);
         }
         mount[i] = rg * inland;
-        e += inland * fbm(wx, wy, 1.8, 3, res, 50) * (3 + rg * 3);
+        e += inland * hills(wx, wy, 1.8, 3, res, 50) * (3 + rg * 3);
         e = Math.max(0.3, e);
       }
       Z[i] = e;
@@ -508,14 +596,15 @@ export function renderRealistic(
         let sy =
           (soft[Math.min(H - 1, py + g) * W + px]! - soft[Math.max(0, py - g) * W + px]!) * k;
         let f = 1.05;
-        let amp = 2.4 + mount[i]! * 10;
+        let amp = 2.2 + mount[i]! * 7;
         const coast = smooth(0, 9, e);
         for (let o = 0; o < 5 && f < res / 6; o++) {
           const len = Math.hypot(sx, sy);
           const steep = smooth(3, 45, len);
           if (steep > 0) {
-            const bend = fbm(x, y, 3, 2, res, 131) * 0.05;
-            const [h, gx, gy] = gully(x + bend, y, f, -sy / len, sx / len);
+            const bendx = (hills(x, y, f * 0.8, 1, res, 131) * 0.45) / f;
+            const bendy = (hills(x, y, f * 0.8, 1, res, 137) * 0.45) / f;
+            const [h, gx, gy] = gully(x + bendx, y + bendy, f, -sy / len, sx / len);
             e += (h - 0.12) * amp * steep * coast;
             sx += gx * amp * steep * f * 3.2;
             sy += gy * amp * steep * f * 3.2;
@@ -523,7 +612,7 @@ export function renderRealistic(
           f *= 2.02;
           amp *= 0.46;
         }
-        e += fbm(x, y, 6, 5, res, 140) * (0.7 + mount[i]! * 2);
+        e += hills(x, y, 6, 4, res, 140) * (0.5 + mount[i]! * 0.7);
         e = Math.max(0.3, e);
         e += (Math.min(e, Math.max(0.5, soft[i]! * 0.55)) - e) * smooth(0, 1, bed[i]!);
       }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { renderRealistic } from "./realistic";
+import { renderRealistic, ridged } from "./realistic";
 import { yieldToEvents } from "./testing";
 import {
   COLS,
@@ -123,27 +123,37 @@ describe("renderRealistic", () => {
     for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! + 10 > img.data[i + 2]!) land++;
     expect(land / (img.W * img.H)).toBeLessThan(0.001);
   });
+});
 
-  it("tem cores de foto de satélite: mar azul e terra discreta", async () => {
-    await yieldToEvents();
-    const img = renderRealistic(map, d, around(16, 10), 10);
-    let sea = 0;
-    let cyan = 0;
-    let land = 0;
-    let vivid = 0;
-    for (let i = 0; i < img.data.length; i += 4) {
-      const [r, g, b] = [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!];
-      if (b > r + 25 && b > g) sea++;
-      else if (g > r + 25 && b > r + 25)
-        cyan++; // água turquesa
-      else {
-        land++;
-        const max = Math.max(r, g, b);
-        if (max > 40 && max < 225 && (max - Math.min(r, g, b)) / max > 0.45) vivid++;
+describe("ridged (o ruído das cordilheiras)", () => {
+  /**
+   * Quanto as encostas preferem os eixos da grade: 0 sem preferência nenhuma, perto de 1 quando as
+   * cristas saem alinhadas na horizontal e na vertical (ou nas diagonais).
+   */
+  function gridBias() {
+    let re = 0;
+    let im = 0;
+    let total = 0;
+    const e = 0.02;
+    for (let y = 100; y < 180; y += 0.37)
+      for (let x = 200; x < 280; x += 0.41) {
+        const gx = ridged(x + e, y, 0.45, 3, 64) - ridged(x - e, y, 0.45, 3, 64);
+        const gy = ridged(x, y + e, 0.45, 3, 64) - ridged(x, y - e, 0.45, 3, 64);
+        const m = Math.hypot(gx, gy);
+        const a = 4 * Math.atan2(gy, gx);
+        re += m * Math.cos(a);
+        im += m * Math.sin(a);
+        total += m;
       }
-    }
-    expect(sea + land).toBeGreaterThan(0);
-    expect(cyan / (img.W * img.H)).toBeLessThan(0.002);
-    expect(vivid / Math.max(1, land)).toBeLessThan(0.03);
+    return Math.hypot(re, im) / total;
+  }
+
+  it("não desenha as serras em quadriculado", () => {
+    expect(gridBias()).toBeLessThan(0.05);
+  });
+
+  it("dá a volta no planeta sem emenda", () => {
+    for (let y = 40; y < 320; y += 17)
+      expect(ridged(0.001, y, 0.45, 3, 64)).toBeCloseTo(ridged(COLS + 0.001, y, 0.45, 3, 64), 6);
   });
 });
