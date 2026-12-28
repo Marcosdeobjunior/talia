@@ -428,17 +428,20 @@ function drawCopy(
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   const sat = o.style === "satelite";
-  ctx.strokeStyle = sat ? "rgba(170,215,235,0.22)" : T.coastHalo;
-  ctx.lineWidth = px * (sat ? 3 : 4);
-  ctx.stroke(vectors.coast);
-  ctx.strokeStyle = sat ? "rgba(225,240,245,0.55)" : T.coast;
-  ctx.lineWidth = px * (sat ? 0.7 : 1.2);
-  if (T.glow) {
-    ctx.shadowColor = T.glow;
-    ctx.shadowBlur = 6;
+  // No satélite a costa é a da própria imagem (mais recortada que a da grade).
+  if (!sat) {
+    ctx.strokeStyle = T.coastHalo;
+    ctx.lineWidth = px * 4;
+    ctx.stroke(vectors.coast);
+    ctx.strokeStyle = T.coast;
+    ctx.lineWidth = px * 1.2;
+    if (T.glow) {
+      ctx.shadowColor = T.glow;
+      ctx.shadowBlur = 6;
+    }
+    ctx.stroke(vectors.coast);
+    ctx.shadowBlur = 0;
   }
-  ctx.stroke(vectors.coast);
-  ctx.shadowBlur = 0;
   const atlas = o.style === "biomas" || o.style === "relevo" || o.style === "altitude";
   if (atlas && vectors.isobaths) {
     // Linhas de profundidade no mar (isóbatas), finas.
@@ -499,11 +502,12 @@ function drawCopy(
     // margem, sem avançar sobre o mar ou o lago) e emendas redondas.
     ctx.lineJoin = "round";
     const zoom = Math.min(2.4, Math.sqrt(sd / 3));
-    const water = sat ? "#2f73a3" : T.river;
-    const bank = sat ? "rgba(18,40,28,0.45)" : "rgba(30,60,90,0.28)";
-    const shine = sat ? "rgba(170,215,240,0.55)" : "rgba(220,240,255,0.55)";
-    const widthOf = (w: number) => px * (0.4 + w * 0.8) * zoom;
-    for (const pass of [0, 1, 2] as const) {
+    // No satélite, rios mais finos e escuros, sem brilho: como vistos de cima.
+    const water = sat ? (o.derived.era === "atual" ? "#2a5870" : "#306f8c") : T.river;
+    const bank = sat ? "rgba(18,40,28,0.3)" : "rgba(30,60,90,0.28)";
+    const shine = "rgba(220,240,255,0.55)";
+    const widthOf = (w: number) => px * (0.4 + w * 0.8) * zoom * (sat ? 0.75 : 1);
+    for (const pass of sat ? ([0, 1] as const) : ([0, 1, 2] as const)) {
       ctx.strokeStyle = pass === 0 ? bank : pass === 1 ? water : shine;
       // Braços do delta, finos.
       if (pass < 2 && vectors.deltas) {

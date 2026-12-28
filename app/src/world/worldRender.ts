@@ -69,6 +69,8 @@ export const setBakeTexture = (v: number) => {
 export const PX = 2;
 /** Pixels por célula do planeta inteiro em alta resolução (o fundo nítido). */
 export const PX_HI = 8;
+/** Pixels por célula do rascunho do satélite, mostrado enquanto o nítido é assado. */
+export const PX_DRAFT = 3;
 
 const hex = (h: string): [number, number, number] => [
   parseInt(h.slice(1, 3), 16),

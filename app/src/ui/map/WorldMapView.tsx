@@ -73,12 +73,14 @@ import {
   kmPerCell,
   PLANET_SIZES,
   renamed,
+  wrapCol,
 } from "../../world/worldgen";
 import {
   bakeBase,
   MAP_MODES,
   PX,
   PX_HI,
+  PX_DRAFT,
   type BaseRegion,
   buildProvinceVectors,
   buildVectors,
@@ -771,12 +773,16 @@ function WorldEditor({
    * O planeta inteiro em alta resolução (PX_HI pixels por célula, com a textura
    * fina), assado em segundo plano em vários workers quando o mapa assenta. Vira
    * o fundo de todas as vistas; até ficar pronto (e enquanto o mapa muda), vale
-   * a imagem comum. Só troca quando está inteiro, de uma vez.
+   * a imagem comum. Só troca quando está inteiro, de uma vez. No satélite, o
+   * desenho realista demora mais: sai primeiro um rascunho em baixa resolução, e
+   * a imagem anterior fica na tela enquanto a nova é refeita.
    */
   const [hi, setHi] = useState<{
     canvas: HTMLCanvasElement;
     input: BakeInput;
-    /** Só a área pintada foi refeita; o resto do planeta ainda vai ser conferido. */
+    /** Semente do mundo desenhado (a imagem de outro mundo não serve). */
+    seed: number;
+    /** Rascunho ou só a área pintada refeita: o planeta inteiro ainda vem. */
     partial?: boolean;
   } | null>(null);
   /** Área pintada desde o último fundo nítido (para refazer só ela). */
@@ -794,6 +800,10 @@ function WorldEditor({
   const mapBusy = !!painted || recalculating;
   const sameLook = (a: BakeInput, b: BakeInput) =>
     a.mode === b.mode && a.states === b.states && a.texture === b.texture;
+  const seed = geoLive.options.seed;
+  /** A imagem pronta ainda vale enquanto a nova não sai (mesmo mundo, estilo e época). */
+  const keeps = !!hi && hi.seed === seed && hi.input.d.era === derived.era;
+  const stale = keeps && mode === "satelite" && sameLook(hi.input, bakeInput);
   useEffect(() => {
     if (mapBusy || (hi?.input === bakeInput && !hi.partial)) return;
     let cancelled = false;
@@ -808,7 +818,9 @@ function WorldEditor({
       const y1 = Math.min(ROWS, Math.ceil(paintArea.y1) + m);
       const x0 = Math.floor(paintArea.x0) - m;
       const w = Math.min(COLS, Math.ceil(paintArea.x1) + m - x0);
-      job = bakeAsync(input, PX_HI, { x: x0, y: y0, w, h: y1 - y0 }, true);
+      // (na resolução do fundo que está na tela: pode ser o rascunho)
+      const S = hi.canvas.width / COLS;
+      job = bakeAsync(input, S, { x: x0, y: y0, w, h: y1 - y0 }, true);
       void job.promise.then((c) => {
         if (!c || cancelled) return;
         const out = document.createElement("canvas");
@@ -816,8 +828,8 @@ function WorldEditor({
         out.height = hi.canvas.height;
         const ctx = out.getContext("2d")!;
         ctx.drawImage(hi.canvas, 0, 0);
-        for (const k of [-COLS, 0, COLS]) ctx.drawImage(c, (x0 + k) * PX_HI, y0 * PX_HI);
-        setHi({ canvas: out, input, partial: true });
+        for (const k of [-COLS, 0, COLS]) ctx.drawImage(c, (x0 + k) * S, y0 * S);
+        setHi({ canvas: out, input, seed, partial: true });
         setPaintArea(null);
         setPaintBase(null);
       });
@@ -833,12 +845,20 @@ function WorldEditor({
     const partial = hi?.partial && hi.input === input;
     void (partial ? Promise.resolve(null) : loadHi(fs, input, key)).then((saved) => {
       if (cancelled) return;
-      const done = (c: HTMLCanvasElement) => {
-        setHi({ canvas: c, input });
+      const done = (c: HTMLCanvasElement, draft = false) => {
+        setHi({ canvas: c, input, seed, partial: draft });
         setPaintArea(null);
         setPaintBase(null);
       };
       if (saved) return done(saved);
+      // Sem nada do satélite na tela: primeiro um rascunho, que sai em segundos.
+      if (input.mode === "satelite" && !stale) {
+        job = bakeAsync(input, PX_DRAFT, { x: 0, y: 0, w: COLS, h: ROWS });
+        void job.promise.then((c) => {
+          if (c && !cancelled) done(c, true);
+        });
+        return;
+      }
       job = bakeAsync(input, PX_HI, { x: 0, y: 0, w: COLS, h: ROWS });
       void job.promise.then((c) => {
         if (!c || cancelled) return;
@@ -866,7 +886,7 @@ function WorldEditor({
   const sharp =
     paintBase && sameLook(paintBase.input, bakeInput) && paintBase.seed === geoLive.options.seed
       ? paintBase.canvas
-      : hi && hi.input === bakeInput
+      : hi && (hi.input === bakeInput || stale)
         ? hi.canvas
         : base;
   const [detail, setDetail] = useState<{
@@ -905,13 +925,16 @@ function WorldEditor({
     if (covers(detail) || covers(detailJob.current)) return;
     const t = setTimeout(() => {
       // Uma margem em volta, para arrastar um pouco sem refazer.
-      const mx = vw * 0.4;
-      const my = vh * 0.4;
+      const pad = bakeInput.mode === "satelite" ? 0.2 : 0.4;
+      const mx = vw * pad;
+      const my = vh * pad;
       const y0 = Math.max(0, vy - my);
       const y1 = Math.min(ROWS, vy + vh + my);
       const region = { x: vx - mx, y: y0, w: vw + mx * 2, h: Math.max(0.5, y1 - y0) };
       let r = res;
-      while (r > PX && region.w * region.h * r * r > 8e6) r--;
+      // O desenho realista custa mais por pixel: um trecho menor, para sair logo.
+      const most = bakeInput.mode === "satelite" ? 4e6 : 8e6;
+      while (r > PX && region.w * region.h * r * r > most) r--;
       // Assado em paralelo, fora da interface; o trecho anterior (ou o fundo
       // nítido) fica na tela até o novo ficar pronto inteiro.
       detailJob.current?.job.cancel();
@@ -1359,8 +1382,25 @@ function WorldEditor({
       );
       const ctx = c.getContext("2d")!;
       ctx.imageSmoothingEnabled = true;
+      ctx.save();
+      // No satélite a prévia (mais simples) tem outras cores: só as células que o
+      // pincel mudou são trocadas, para não aparecer um retângulo no mapa.
+      if (bakeInput.mode === "satelite") {
+        ctx.beginPath();
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x0 + w; x++) {
+            const i = y * COLS + wrapCol(x);
+            const before = derived.eff[i]!;
+            // (mar que continua mar fica como está)
+            if (Math.abs(p.h[i]! - before) < 3 || Math.max(p.h[i]!, before) < SEA) continue;
+            for (const k of [-COLS, 0, COLS])
+              ctx.rect((wrapCol(x) + k - 0.25) * S, (y - 0.25) * S, 1.5 * S, 1.5 * S);
+          }
+        ctx.clip();
+      }
       for (const k of [-COLS, 0, COLS])
         ctx.drawImage(tile, (x0 + k) * S, y0 * S, w * S, (y1 - y0) * S);
+      ctx.restore();
     }
     setPaintBase({ canvas: c, input: bakeInput, seed: geoLive.options.seed });
     setHeights(p.h);
@@ -1946,8 +1986,10 @@ function WorldEditor({
               drawWorld(c.getContext("2d", { willReadFrequently: true })!, {
                 map: shown,
                 derived,
-                base,
-                detail: { canvas: bakeDetail(res, region), region },
+                // (o satélite usa o fundo nítido: o desenho realista não sai na hora)
+                base: mode === "satelite" ? sharp : base,
+                detail:
+                  mode === "satelite" ? undefined : { canvas: bakeDetail(res, region), region },
                 vectors,
                 view: { s: res, x: -region.x * res, y: -region.y * res },
                 size: { w: c.width, h: c.height },
@@ -2232,7 +2274,7 @@ function WorldEditor({
         )}
         {showMini && (
           <WorldMiniMap
-            base={base}
+            base={sharp}
             view={view}
             size={size}
             onJump={(x, y, animate) => {

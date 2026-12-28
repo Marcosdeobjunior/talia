@@ -4,6 +4,7 @@ import { yieldToEvents } from "./testing";
 import {
   COLS,
   DEFAULT_OPTIONS,
+  SEA,
   deriveWorld,
   generateWorld,
   withEra,
@@ -108,5 +109,18 @@ describe("renderRealistic", () => {
     expect(water.blue).toBeGreaterThan(water.red + 20);
     const town = center({ ...map, burgs: [{ id: "c", name: "Porto", x, y }] });
     expect(town.blue).toBeLessThan(town.red + 20);
+  });
+
+  it("não inventa ilhotas no mar aberto, mesmo raso", async () => {
+    // Um mar quase no nível da terra, com um continente longe do trecho olhado.
+    const heights = new Uint8Array(map.heights.length).fill(SEA - 1);
+    for (let y = 100; y < 260; y++) heights.fill(SEA + 30, y * COLS + 50, y * COLS + 200);
+    await yieldToEvents();
+    const flat = { ...map, heights, burgs: [] };
+    const sea = deriveWorld(flat);
+    const img = renderRealistic(flat, sea, { x: 450, y: 160, w: 20, h: 12 }, 16);
+    let land = 0;
+    for (let i = 0; i < img.data.length; i += 4) if (img.data[i]! + 10 > img.data[i + 2]!) land++;
+    expect(land / (img.W * img.H)).toBeLessThan(0.001);
   });
 });

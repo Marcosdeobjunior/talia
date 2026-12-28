@@ -193,6 +193,9 @@ interface Prepared {
   rough: Float32Array;
   /** Distância do mar até a terra, em células (até 8): a água funda longe da costa. */
   offshore: Float32Array;
+  /** Células de lago e as vizinhas (1 = lago, 2 = lago salgado): a cor não faz quadrados. */
+  lakes: Float32Array;
+  salt: Float32Array;
   rivers: (Line & { mouth: boolean })[];
   roads: Line[];
 }
@@ -247,10 +250,25 @@ function prepare(d: Derived): Prepared {
         queue.push(j);
       }
   }
+  const lakes = new Float32Array(COLS * ROWS);
+  const salt = new Float32Array(COLS * ROWS);
+  for (const lake of d.lakes)
+    for (const i of lake.cells) {
+      const x = i % COLS;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = i - x + dy * COLS + mod(x + dx, COLS);
+          if (j < 0 || j >= lakes.length || d.ocean[j]) continue;
+          lakes[j] = 1;
+          if (lake.salty) salt[j] = 1;
+        }
+    }
   p = {
     heights,
     rough,
     offshore,
+    lakes,
+    salt,
     rivers: d.rivers.map((r) => ({ ...line(riverLine(r, d)), mouth: !!r.mouth })),
     roads: d.roads.map((r) => line(roadLine(r, d))),
   };
@@ -402,7 +420,7 @@ export function renderRealistic(
   ];
   const fantasy = d.era !== "atual";
   const P: Palette = fantasy ? FANTASY : MODERN;
-  const { heights, rough, offshore, rivers, roads } = prepare(d);
+  const { heights, rough, offshore, lakes, salt, rivers, roads } = prepare(d);
 
   // ---- 1. rios, estradas e cidades: onde abrir vale e onde garantir chão ----
   const bed = new Float32Array(N);
@@ -460,7 +478,10 @@ export function renderRealistic(
       const wx = x + fbm(x, y, 0.9, 5, res, 1) * 0.4;
       const wy = y + fbm(x, y, 0.9, 5, res, 9) * 0.4;
       let e = cubic(heights, wx, wy) - SEA;
-      const near = 1 - smooth(3, 13, Math.abs(e));
+      // O recorte só vale perto de uma costa da grade: no mar aberto e raso, o
+      // ruído inventaria ilhotas.
+      const near =
+        (1 - smooth(3, 13, Math.abs(e))) * (1 - smooth(0.6, 2, bilinear(offshore, wx, wy)));
       if (near > 0) e += near * fbm(wx, wy, 1.6, 8, res, 17) * 7;
       if (e > 0) {
         const rg = bilinear(rough, wx, wy);
@@ -579,8 +600,7 @@ export function renderRealistic(
       const m = bilinear(d.moist, jx, jy);
       coldness[i] = t;
       if (e <= 0) {
-        const cell = cellAt(x, y);
-        const lake = d.lake[cell]!;
+        const lake = smooth(0.25, 0.6, bilinear(lakes, x, y));
         const dist = seaDist[i]! / res;
         const far = smooth(0, 5, bilinear(offshore, x, y));
         const depth = clamp((-e / 45) * 0.55 + far * 0.55 + fbm(x, y, 0.5, 4, res, 71) * 0.1);
@@ -588,13 +608,18 @@ export function renderRealistic(
           depth < 0.45
             ? mix(P.shallow, P.mid, smooth(0, 0.45, depth))
             : mix(P.mid, P.abyss, smooth(0.45, 1, depth));
-        if (lake >= 0) c = d.lakes[lake]?.salty ? mix(P.lake, SALT, 0.6) : P.lake;
+        if (lake > 0) {
+          const tint = mix(P.lake, SALT, 0.6 * bilinear(salt, x, y));
+          // Mais claro na margem, mais fundo no meio.
+          c = mix(c, mix(tint, P.mid, smooth(0.05, 0.5, dist) * 0.55), lake);
+        }
         const shoal = 1 - smooth(0, 0.22, dist);
         c = mix(c, P.seabed, shoal * shoal * 0.75);
         const wave =
-          (noise(x, y, 14, 80, 22) - 0.5) * 0.09 + (noise(x, y, 37, 81, 49) - 0.5) * 0.05;
+          (res > 20 ? (noise(x, y, 14, 80, 22) - 0.5) * 0.09 : 0) +
+          (res > 54 ? (noise(x, y, 37, 81, 49) - 0.5) * 0.05 : 0);
         c = [c[0] * (1 + wave), c[1] * (1 + wave), c[2] * (1 + wave)];
-        if (res >= DETAIL_RES && lake < 0) {
+        if (res >= DETAIL_RES && lake < 0.5) {
           const foam =
             (1 - smooth(0.5, 2.2, seaDist[i]!)) * smooth(0.35, 0.75, noise(x, y, 26, 82));
           const surf =
@@ -603,7 +628,7 @@ export function renderRealistic(
             smooth(0.4, 0.7, noise(x, y, 8, 84));
           c = mix(c, [232, 242, 242], clamp(foam * 0.85 + surf * 0.4));
         }
-        c = mix(c, SEA_ICE, smooth(-2, -8, t + fbm(x, y, 4, 4, res, 85) * 5));
+        c = mix(c, SEA_ICE, smooth(-2, -8, t + fbm(x, y, 0.5, 3, res, 85) * 2));
         put(i, c);
         continue;
       }
@@ -631,7 +656,7 @@ export function renderRealistic(
       const beach = shore * (1 - smooth(0.3, 0.8, steep));
       c = mix(c, P.beach, beach);
       const line = 82 + Math.max(0, t) * 1.5;
-      const white = smooth(line - 8, line + 8, e + patch * 22) + smooth(-3, -11, t + patch * 8);
+      const white = smooth(line - 8, line + 8, e + patch * 18) + smooth(-3, -11, t + patch * 4);
       const snow = clamp(white) * (1 - smooth(0.8, 1.9, steep) * 0.85);
       c = mix(c, SNOW, snow);
       put(i, c);
@@ -774,7 +799,7 @@ export function renderRealistic(
         if (ix < 0 || iy < 0 || ix >= W || iy >= H) continue;
         const i = iy * W + ix;
         if (forest[i]! < 0.08 + hash(id, gy, 3) * 0.55) continue;
-        if (towns.some(({ p }) => Math.hypot(px - p[0], py - p[1]) < res * 0.45)) continue;
+        if (towns.some(({ p }) => Math.hypot(px - p[0], py - p[1]) < res * 0.7)) continue;
         const size = step * res * (0.78 + hash(id, gy, 4) * 0.34);
         const conifer = coldness[i]! + (hash(id, gy, 8) - 0.5) * 8 < 7;
         const k = shadeAt(i) ** 1.7 * (0.9 + hash(id, gy, 9) * 0.2);
@@ -815,7 +840,7 @@ export function renderRealistic(
       const seed = (Math.round(b.x * 64) * 7919 + Math.round(b.y * 64) * 104729) | 0;
       const rand = (k: number, c: number) => hash(seed, k, c);
       if (!fantasy) {
-        const R = res * (big ? 0.75 : 0.42);
+        const R = res * (big ? 1.1 : 0.65);
         const a = (rand(1, 3) * Math.PI) / 2;
         const co = Math.cos(a);
         const si = Math.sin(a);
@@ -846,7 +871,7 @@ export function renderRealistic(
           }
         continue;
       }
-      const s = res * (big ? 0.22 : 0.15);
+      const s = res * (big ? 0.36 : 0.25);
       const houses = big ? 34 : 14;
       for (let k = 0; k < houses; k++) {
         const angle = rand(k, 20) * Math.PI * 2;
@@ -868,22 +893,24 @@ export function renderRealistic(
         }
       }
       if (!big) continue;
-      // Castelo da capital: muralha com ameias e três torres.
+      // Castelo da capital: muralha com ameias e três torres (um pouco acima do ponto
+      // da cidade, para o marcador ficar no portão).
+      const top0 = cy - s * 0.45;
       const wall: RGB = [170, 162, 148];
-      ellipse(cx + s * 0.6, cy + s * 0.55, s * 1.6, s * 0.6, () => SHADE, 0.45);
-      box(cx - s * 1.05, cy - s * 0.15, s * 2.1, s * 0.62, wall);
+      ellipse(cx + s * 0.6, top0 + s * 0.55, s * 1.6, s * 0.6, () => SHADE, 0.45);
+      box(cx - s * 1.05, top0 - s * 0.15, s * 2.1, s * 0.62, wall);
       for (let k = 0; k < 90; k++)
         box(
           cx - s + rand(k, 30) * s * 1.9,
-          cy - s * 0.1 + rand(k, 31) * s * 0.52,
+          top0 - s * 0.1 + rand(k, 31) * s * 0.52,
           s * 0.09,
           s * 0.035,
           [120, 112, 100],
           0.55,
         );
       for (let k = 0; k < 8; k++)
-        box(cx - s * 1.05 + k * s * 0.27, cy - s * 0.27, s * 0.15, s * 0.13, wall);
-      box(cx - s * 0.18, cy + s * 0.15, s * 0.36, s * 0.34, [72, 54, 40]);
+        box(cx - s * 1.05 + k * s * 0.27, top0 - s * 0.27, s * 0.15, s * 0.13, wall);
+      box(cx - s * 0.18, top0 + s * 0.15, s * 0.36, s * 0.34, [72, 54, 40]);
       for (const [dx, th, tw] of [
         [-1.05, 1, 0.46],
         [1.05, 1, 0.46],
@@ -892,7 +919,7 @@ export function renderRealistic(
         const tx = cx + dx * s;
         const w = tw * s;
         const h = th * s;
-        const top = cy + s * 0.45 - h;
+        const top = top0 + s * 0.45 - h;
         box(tx - w / 2, top, w / 2, h, [196, 188, 172]);
         box(tx, top, w / 2, h, [132, 126, 118]);
         const roof = w * 1.25;
