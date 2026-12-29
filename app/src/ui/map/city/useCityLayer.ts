@@ -276,7 +276,7 @@ export function useCityLayer(
       for (const b of map.burgs) {
         const drawn = onScreen.current.get(b.id);
         // longe, uma casa é um ponto: o clique é na cidade, não nela
-        if (!drawn || drawn.px < 1 || drawn.burg.x !== b.x || drawn.burg.y !== b.y) continue;
+        if (!drawn || drawn.px < 0.4 || drawn.burg.x !== b.x || drawn.burg.y !== b.y) continue;
         const dx = ((((x - b.x) % COLS) + COLS * 1.5) % COLS) - COLS / 2;
         const { village, stretch } = drawn;
         const place = placeAt(
