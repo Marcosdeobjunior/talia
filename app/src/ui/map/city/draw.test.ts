@@ -60,6 +60,22 @@ describe("nome da cidade desenhada", () => {
     expect(districts(20000)).toBeGreaterThan(2);
   });
 
+  it("numa cidade de desenho maior, o nome segue acima dos telhados dela", () => {
+    const big = generateVillage({
+      ...defaultMapOptions(9),
+      geo: { seed: 9, population: 64_000, roads: [0, 3] },
+    });
+    const { ctx, written } = recorder();
+    const rect = { x: 100, y: 100, w: 800, h: 800 * (big.height / big.width) };
+    drawCityLabels(ctx, big, rect, "Serion", "satelite");
+    const name = written.find((w) => w.text === "Serion")!;
+    const roofs = big.buildings.map((b) => Math.min(...b.corners.map((c) => c[1])));
+    roofs.sort((a, b) => a - b);
+    const roof = rect.y + roofs[Math.floor(roofs.length * 0.05)]! * (rect.w / big.width);
+    expect(name.y + 8).toBeLessThanOrEqual(roof);
+    expect(name.y).toBeGreaterThan(roof - 40);
+  });
+
   it("não se escreve enquanto o desenho quase não aparece", () => {
     expect(at(30).written).toEqual([]);
   });

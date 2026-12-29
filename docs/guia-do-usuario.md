@@ -1493,7 +1493,9 @@ inventados) e **estradas** entre elas.
   inteiro. A **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um
   ponto claro; o ponto cresce com a população. Capitais têm nome sempre; os outros nomes surgem
   ao aproximar. A área construída
-  tem sempre o tamanho da cidade (quanto mais habitantes, maior): de longe quase não se vê e, ao aproximar, cresce junto com o
+  tem sempre o tamanho da cidade, e o número de casas, comércios e serviços acompanha a
+  população, do mesmo jeito na Fantasia e no Real (200 habitantes dão umas 30 construções; 64 mil,
+  umas 950; o teto é 2.400): de longe quase não se vê e, ao aproximar, cresce junto com o
   mapa até virar o desenho das ruas, que então toma o lugar do ponto (e dos marcadores colados à
   cidade). A camada **Cidades** esconde tudo isso.
 - **Território de um estado ou de uma cidade:** passe o mouse sobre o nome de um estado, ou sobre

@@ -28,7 +28,7 @@ describe("cidades no relevo", () => {
       // a mancha cobre até uns 3/4 do raio dela (o resto é a borda irregular)
       const patch = townData([middle], new Set(), () => population)[3]! * 0.775;
       const cell = (2 * Math.PI) / COLS;
-      const drawn = townRadius(population, undefined) * (CITY_CELLS / MAP_W) * cell;
+      const drawn = townRadius(population) * (CITY_CELLS / MAP_W) * cell;
       expect(patch / drawn).toBeGreaterThan(0.8);
       expect(patch / drawn).toBeLessThan(1.25);
     }

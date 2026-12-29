@@ -1,7 +1,7 @@
 import { insidePoly, rng, smooth, type Pt } from "./geom";
 import type { BuildingModel, Wonder } from "./buildingModels";
 import type { Sector } from "./economy";
-import { along, lineLength, planTown, type PlanEnv } from "./townPlan";
+import { along, lineLength, planTown, type PlanEnv, townRadius } from "./townPlan";
 import type { DistrictKind } from "./townNames";
 
 /*
@@ -217,6 +217,12 @@ export interface VillageMap {
 export const MAP_W = 640;
 export const MAP_H = 400;
 
+/** Cidade grande pede um desenho maior que o de sempre (`MAP_W` × `MAP_H`). */
+export function townFrame(population?: number) {
+  const scale = population ? Math.max(1, townRadius(population) / 115) : 1;
+  return { scale, width: Math.round(MAP_W * scale), height: Math.round(MAP_H * scale) };
+}
+
 /** Uma linha que avança em `dir` com pequenas curvas, por `length`. */
 function wander(rand: () => number, start: Pt, dir: number, length: number, step = 22): Pt[] {
   const pts: Pt[] = [start];
@@ -289,8 +295,8 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
   const geo = rng(g.seed);
   const lay = rng(o.seed);
   const gb = (a: number, b: number) => a + geo() * (b - a);
-  const W = MAP_W;
-  const H = MAP_H;
+  // o mar, o rio e as estradas acompanham o tamanho do desenho
+  const { scale: f, width: W, height: H } = townFrame(g.population);
   const center: Pt = [W / 2, H / 2];
 
   // Mar ou lago: a costa é uma linha ondulada perpendicular à direção da água.
@@ -299,16 +305,16 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
     const a = g.coast;
     const dx = Math.cos(a);
     const dy = Math.sin(a);
-    const base = gb(42, 62);
+    const base = gb(42, 62) * f;
     const coast: Pt[] = [];
     let off = 0;
-    for (let s = -520; s <= 520; s += 20) {
+    for (let s = -520 * f; s <= 520 * f; s += 20) {
       off = Math.max(-18, Math.min(18, off + gb(-7, 7)));
       const d = base + off;
       coast.push([center[0] + dx * d - dy * s, center[1] + dy * d + dx * s]);
     }
     const smoothCoast = smooth(coast, 2);
-    const far = 900;
+    const far = 900 * f;
     const poly: Pt[] = [
       ...smoothCoast,
       [
@@ -332,8 +338,8 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
       a = Math.atan2(Math.sin(a) + Math.sin(c) * 1.5, Math.cos(a) + Math.cos(c) * 1.5);
     const lateral = gb(14, 30) * (geo() < 0.5 ? -1 : 1);
     const mid: Pt = [center[0] - Math.sin(a) * lateral, center[1] + Math.cos(a) * lateral];
-    const down = wander(geo, mid, a, 480, 26);
-    const up = wander(geo, mid, a + Math.PI, 480, 26).reverse();
+    const down = wander(geo, mid, a, 480 * f, 26);
+    const up = wander(geo, mid, a + Math.PI, 480 * f, 26).reverse();
     let pts = [...up.slice(0, -1), ...down];
     if (sea) {
       // Nasce em terra e termina um pouco dentro da água (a foz se funde a ela).
@@ -353,7 +359,7 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
     return !inSea(p);
   });
   dirs.forEach((a, k) => {
-    let pts = wander(geo, center, a, 420, 22);
+    let pts = wander(geo, center, a, 420 * f, 22);
     if (sea) {
       const cut = pts.findIndex((p) => inSea(p));
       if (cut > 0) pts = pts.slice(0, cut);
@@ -365,8 +371,8 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
   if (!roads.length) {
     const a =
       sea && g.coast !== null && g.coast !== undefined ? g.coast + Math.PI / 2 : lb(-0.5, 0.5);
-    const start: Pt = [center[0] - Math.cos(a) * 130, center[1] - Math.sin(a) * 130];
-    let pts = wander(lay, start, a, 260, 20);
+    const start: Pt = [center[0] - Math.cos(a) * 130 * f, center[1] - Math.sin(a) * 130 * f];
+    let pts = wander(lay, start, a, 260 * f, 20);
     if (sea) pts = pts.filter((p) => !inSea(p));
     if (pts.length > 1) roads.push({ points: pts, width: 5, main: true });
   }

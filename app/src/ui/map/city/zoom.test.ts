@@ -79,3 +79,23 @@ describe("cidade no zoom", () => {
     expect(next.s).toBe(3000);
   });
 });
+
+describe("cidade maior que o quadro comum", () => {
+  const view = { s: 1000, x: 0, y: 0 };
+  const size = { w: 800, h: 600 };
+  // o quadro comum (800 px) acaba antes da tela; o da cidade grande entra nela
+  const burg = { x: -0.6, y: 0.3 };
+
+  it("continua desenhada quando só a beirada aparece", () => {
+    expect(citiesInView(view, size, [burg])).toHaveLength(0);
+    expect(citiesInView(view, size, [burg], () => 2)).toHaveLength(1);
+  });
+
+  it("ocupa um retângulo maior, centrado no mesmo ponto", () => {
+    const small = cityRect(burg, view);
+    const big = cityRect(burg, view, 2);
+    expect(big.w).toBeCloseTo(small.w * 2);
+    expect(big.x + big.w / 2).toBeCloseTo(small.x + small.w / 2);
+    expect(big.y + big.h / 2).toBeCloseTo(small.y + small.h / 2);
+  });
+});

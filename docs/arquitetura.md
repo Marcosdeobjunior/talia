@@ -636,6 +636,9 @@ direções e bustrofédon).
   (`cityAlpha`). Com o desenho visível (`townShown`), o ponto, o nome e os marcadores colados à
   cidade (`coveredByTown`) passam a ser dele. O desenho usa miniaturas até `MAP_W` pixels de
   largura e a imagem grande só de perto.
+- Tamanho das cidades: `townSize` (população → construções e raio, sem depender da época) e
+  `townFrame` (cidades grandes usam um desenho maior que `MAP_W × MAP_H`; o mapa, a máscara de água
+  e as imagens seguem `VillageMap.width`).
 - Território sob o mouse: os desenhos anotam a caixa de cada nome (`AreaHit`, `ui/map/areas.ts`);
   `world/territory.ts` marca as células (dentro/borda) do estado, ou da parte dele mais perto da
   cidade. No plano vira uma imagem `COLS×ROWS` (`areaCanvas`, `DrawOptions.hover`); no globo é

@@ -11,7 +11,7 @@ import {
   type BuildingModel,
 } from "../../../world/buildingModels";
 import { distToSegment, type Pt } from "../../../world/geom";
-import { MAP_H, MAP_W, type Building, type VillageMap } from "../../../world/village";
+import { MAP_W, type Building, type VillageMap } from "../../../world/village";
 import { footprint, lookOf, paintModel, paintModelFlat, paintShadow } from "./models";
 import { wallRuns } from "./walls";
 import { CITY_CELLS, townShown } from "./zoom";
@@ -19,6 +19,7 @@ import { CITY_CELLS, townShown } from "./zoom";
 /** Pixels da imagem por unidade do desenho (2560 × 1600). */
 /** Pixels da imagem por unidade do desenho, para ver de perto. */
 const K = 4;
+const MOST_PIXELS = 3600;
 /** Metros que uma unidade do desenho representa (para a escala). */
 export const METRES_PER_UNIT = 2;
 
@@ -328,8 +329,8 @@ function streets(ctx: CanvasRenderingContext2D, v: VillageMap, k: number) {
   ctx.lineCap = ctx.lineJoin = "round";
   // o chão de cada bairro, sem emendas (pintado à parte e aplicado de uma vez)
   const zones = document.createElement("canvas");
-  zones.width = MAP_W * k;
-  zones.height = MAP_H * k;
+  zones.width = v.width * k;
+  zones.height = v.height * k;
   const z = zones.getContext("2d")!;
   z.scale(k, k);
   for (const b of v.buildings) {
@@ -338,7 +339,7 @@ function streets(ctx: CanvasRenderingContext2D, v: VillageMap, k: number) {
   }
   ctx.save();
   ctx.globalAlpha = 0.85;
-  ctx.drawImage(zones, 0, 0, MAP_W, MAP_H);
+  ctx.drawImage(zones, 0, 0, v.width, v.height);
   ctx.restore();
   for (const f of v.fields) {
     path(ctx, f.corners);
@@ -422,8 +423,10 @@ function feather(ctx: CanvasRenderingContext2D) {
 /** Pinta a cidade sem fundo nenhum: o terreno é o do mapa. */
 export function paintCity(v: VillageMap, look: Look, k = K): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = MAP_W * k;
-  c.height = MAP_H * k;
+  // a imagem de perto de uma metrópole não passa de um tamanho que a memória aguente
+  if (k > 1) k = Math.min(k, MOST_PIXELS / v.width);
+  c.width = Math.round(v.width * k);
+  c.height = Math.round(v.height * k);
   const ctx = c.getContext("2d")!;
   ctx.scale(k, k);
   if (look === "mapa") streets(ctx, v, k);
@@ -452,7 +455,7 @@ export function drawCityLabels(
   name: string,
   look: Look,
 ) {
-  const k = rect.w / MAP_W;
+  const k = rect.w / v.width;
   const dark = look === "satelite";
   const used: [number, number, number, number][] = [];
   const view = ctx.canvas.getBoundingClientRect();
@@ -494,7 +497,7 @@ export function drawCityLabels(
   };
 
   // o mapa-múndi deixa o ponto e o nome quando o desenho entra: passa a ser daqui
-  if (townShown(rect.w / CITY_CELLS)) {
+  if (townShown((k * MAP_W) / CITY_CELLS)) {
     // logo acima dos telhados (sem contar os poucos mais afastados)
     const tops = v.buildings
       .map((b) => Math.min(...b.corners.map((c) => c[1])))
@@ -509,7 +512,7 @@ export function drawCityLabels(
     .map((b) => b.center[0])
     .sort((a, b) => a - b);
   const wide = ((across[across.length - 1] ?? 0) - (across[0] ?? 0)) * k;
-  if (k > 0.9 && k < 5 && wide > 240)
+  if (k < 5 && wide > 240)
     for (const d of v.districts)
       text(d.name.toLocaleUpperCase("pt-BR"), d.at[0], d.at[1], 11, "#8a6d3b", 0, 700);
   if (k <= 1.2) return;

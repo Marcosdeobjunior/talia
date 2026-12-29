@@ -45,7 +45,7 @@ import { useCityLayer } from "./city/useCityLayer";
 import { territory } from "../../world/territory";
 import { CITY_CELLS, cityAlpha, DEEP_S, patchAlpha, zoomStep } from "./city/zoom";
 import { townData } from "./planet/towns";
-import { MAP_H, MAP_W } from "../../world/village";
+import { MAP_W } from "../../world/village";
 import { createFlatRenderer, renderFlat, usePlanetPhoto, type FlatRenderer } from "./planet/flat";
 import { planetSupported } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
@@ -832,9 +832,9 @@ function WorldEditor({
   const towns = useMemo(
     () =>
       layers.cidades
-        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500, derived.era)
+        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500)
         : new Float32Array(0),
-    [map.burgs, capitals, meta, layers.cidades, derived.era],
+    [map.burgs, capitals, meta, layers.cidades],
   );
   const photo = usePlanetPhoto(planet.result, seed, derived.era, streets, towns);
   const photoBase =
@@ -1148,10 +1148,15 @@ function WorldEditor({
     if (!gpu || !result) return null;
     /** A água sob o desenho da cidade, como o relevo a mostra. */
     // `stretch`: no globe, a cidade cobre mais graus de longitude longe do equador
-    return (b: Burg, stretch: number) => {
-      const size = { w: Math.round(MAP_W * stretch), h: MAP_H };
-      const zoom = MAP_W / CITY_CELLS;
-      const at = { s: zoom, x: size.w / 2 - b.x * zoom, y: MAP_H / 2 - b.y * zoom };
+    return (b: Burg, stretch: number, frame: { width: number; height: number }) => {
+      // a máscara de uma metrópole não passa do que a placa aceita
+      const q = Math.min(1, 2048 / (frame.width * stretch));
+      const size = {
+        w: Math.round(frame.width * stretch * q),
+        h: Math.round(frame.height * q),
+      };
+      const zoom = (MAP_W / CITY_CELLS) * q;
+      const at = { s: zoom, x: size.w / 2 - b.x * zoom, y: size.h / 2 - b.y * zoom };
       return renderFlat(result, at, size, size, { streets: false, rivers: true, water: true });
     };
   }, [gpu, planet.result]);
@@ -1162,7 +1167,7 @@ function WorldEditor({
     }),
     [economy, society],
   );
-  const [drawCities, cityCenter, drawGlobeCities] = useCityLayer(
+  const [drawCities, cityCenter, drawGlobeCities, cityScale] = useCityLayer(
     shown,
     derived,
     session.project.notes,
@@ -2682,7 +2687,8 @@ function WorldEditor({
                 : () => {
                     setSelected(null);
                     const to = cityCenter(burg);
-                    flyTo(to.x, to.y, 1800, 1400);
+                    // cidade grande pede a vista de mais longe para caber
+                    flyTo(to.x, to.y, 1800 / cityScale(burg), 1400);
                   }
             }
             onRename={(name) => {

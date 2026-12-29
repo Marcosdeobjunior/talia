@@ -421,12 +421,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   /** As cidades, no formato do shader do planeta. */
   const towns = useRef<Float32Array>(new Float32Array(0));
   useEffect(() => {
-    towns.current = townData(
-      p.map.burgs,
-      p.capitals,
-      (id) => p.meta.get(id)?.population ?? 500,
-      p.derived.era,
-    );
+    towns.current = townData(p.map.burgs, p.capitals, (id) => p.meta.get(id)?.population ?? 500);
   }, [p.map.burgs, p.capitals, p.meta, p.derived.era]);
   // Último p (as funções de desenho são chamadas fora do render).
   const props = useRef(p);

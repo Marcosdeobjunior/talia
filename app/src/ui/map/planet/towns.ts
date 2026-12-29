@@ -4,7 +4,7 @@
  */
 import { townRadius } from "../../../world/townPlan";
 import { MAP_W } from "../../../world/village";
-import { COLS, ROWS, type Era } from "../../../world/worldgen";
+import { COLS, ROWS } from "../../../world/worldgen";
 import { CITY_CELLS } from "../city/zoom";
 import { planetDir } from "./camera";
 
@@ -20,7 +20,6 @@ export function townData(
   burgs: readonly { id: string; x: number; y: number }[],
   capitals: ReadonlySet<string>,
   population: (id: string) => number,
-  era?: Era,
 ): Float32Array {
   const chosen = [...burgs]
     .sort(
@@ -34,7 +33,7 @@ export function townData(
     const lon = (b.x / COLS) * 2 * Math.PI - Math.PI;
     const lat = Math.PI / 2 - (b.y / ROWS) * Math.PI;
     // do tamanho da cidade desenhada, em qualquer zoom
-    data.set([...planetDir(lon, lat), (townRadius(population(b.id), era) * UNIT) / COVER], i * 4);
+    data.set([...planetDir(lon, lat), (townRadius(population(b.id)) * UNIT) / COVER], i * 4);
   });
   return data;
 }

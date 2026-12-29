@@ -4,7 +4,6 @@
  * Primeiro o que é grande (maravilha, prédios públicos, o que a vocação pede),
  * depois o comércio, a indústria, as casas e, afastadas, as fazendas.
  */
-import type { Era } from "./worldgen";
 import {
   FARMHOUSE,
   SPECIALS,
@@ -209,29 +208,29 @@ function floorsFor(
   return r < 0.5 && rand() < 0.5 ? (rand() < 0.3 ? 3 : 2) : 1;
 }
 
+/** Mais que isto não se desenha (uma metrópole continua pela altura dos prédios). */
+const MOST = 2400;
+
 /**
- * Quantas construções e que área a cidade ocupa, pela população. A área cresce
- * em toda a faixa das cidades do mapa (no mundo real, com 60 vezes mais gente).
- * Na fantasia cada casa abriga ~6 pessoas; no mundo real, ~40 por prédio: quem
- * não cabe no chão vai para andares a mais (`want`).
+ * Quantas construções e que área a cidade ocupa, pela população: os mesmos
+ * habitantes dão o mesmo tamanho na fantasia e no mundo real. Cresce em toda a
+ * faixa do mapa, mais devagar que a população (cidade grande é mais densa):
+ * 200 habitantes ≈ 30 construções, 5 mil ≈ 200, 64 mil ≈ 950. Quem não cabe no
+ * chão (`want`: ~6 pessoas por casa, ~40 por prédio atual) vai para os andares.
  */
 export function townSize(population: number, era: VillageGeo["era"]) {
-  const per = era === "atual" ? 40 : 6;
-  const want = population / per;
-  const radius = fitRadius(30 * Math.max(0, population / (era === "atual" ? 12_000 : 200)) ** 0.33);
-  // Até ~100 construções o mapa mostra todas; daí em diante crescem mais devagar
-  // que a população (cidade grande é mais densa e mais alta), e só as que cabem.
-  const dense = want < 100 ? want : 100 * (want / 100) ** 0.55;
-  const target = Math.round(Math.max(5, Math.min(650, dense, (radius / 8) ** 2)));
+  const want = population / (era === "atual" ? 40 : 6);
+  const target = Math.round(
+    Math.max(5, Math.min(MOST, 30 * (Math.max(0, population) / 200) ** 0.6)),
+  );
+  const radius = fitRadius(8.4 * Math.sqrt(target));
   return { target, radius, want };
 }
 
-/** O raio (unidades do desenho) que a cidade ocupa: cabe no desenho de 640×400. */
-const fitRadius = (radius: number) => Math.max(30, Math.min(160, radius));
+const fitRadius = (radius: number) => Math.max(30, radius);
 
 /** O raio desenhado de uma cidade com essa população. */
-export const townRadius = (population: number, era?: Era) =>
-  townSize(population, era === "atual" ? era : undefined).radius;
+export const townRadius = (population: number) => townSize(population, undefined).radius;
 
 /** Ponto e direção a uma distância `s` ao longo da linha. */
 export function along(line: Pt[], s: number): { p: Pt; angle: number } | null {
@@ -317,6 +316,11 @@ function dryCenter(center: Pt, wet: (p: Pt) => boolean): Pt {
   return best;
 }
 
+/** Serviços que se repetem quando a cidade cresce. */
+const REPEATED = new Set<string>(["mercado", "escola", "hospital", "quartel"]);
+/** Largura do desenho comum (`MAP_W`), para as árvores dos desenhos maiores. */
+const MAP_WIDTH = 640;
+
 export function planTown(input: PlanInput): VillageMap {
   const { o, g, env, rand, treeRand, width: W, height: H, river, sea } = input;
   const center = env?.wet ? dryCenter(input.center, env.wet) : input.center;
@@ -383,7 +387,7 @@ export function planTown(input: PlanInput): VillageMap {
     : null;
   let wall: Pt[] | null = null;
   if (o.walls) {
-    const n = 18;
+    const n = Math.max(18, Math.round(R / 9));
     const a0 = rand() * Math.PI;
     wall = Array.from({ length: n }, (_, i) => {
       const a = a0 + (i / n) * Math.PI * 2;
@@ -420,6 +424,53 @@ export function planTown(input: PlanInput): VillageMap {
     cellsOf(poly).some((key) =>
       (grid.get(key) ?? []).some((i) => overlaps(taken[i]!, poly, margin)),
     );
+  /** A linha passa a menos de `margin` de algum lote já ocupado. */
+  const crosses = (line: Pt[], margin: number) =>
+    squares(line, margin + 2).some((key) =>
+      (grid.get(key) ?? []).some((i) => lineNearPoly(taken[i]!, line, margin)),
+    );
+  /** Trechos de via por quadrícula, para não medir contra a cidade inteira. */
+  interface Stretch {
+    road: number;
+    ends: [Pt, Pt];
+    half: number;
+  }
+  const stretches = new Map<string, Stretch[]>();
+  let indexed = 0;
+  const squares = (poly: Pt[], reach: number) => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of poly) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+    const out: string[] = [];
+    for (let x = Math.floor((x0 - reach) / 40); x * 40 <= x1 + reach; x++)
+      for (let y = Math.floor((y0 - reach) / 40); y * 40 <= y1 + reach; y++) out.push(`${x},${y}`);
+    return out;
+  };
+  /** Os trechos a até `reach` do polígono (podem vir alguns de um pouco mais longe). */
+  const roadsNear = (poly: Pt[], reach: number) => {
+    for (; indexed < roads.length; indexed++) {
+      const r = roads[indexed]!;
+      for (let i = 1; i < r.points.length; i++) {
+        const stretch: Stretch = {
+          road: indexed,
+          ends: [r.points[i - 1]!, r.points[i]!],
+          half: r.width / 2,
+        };
+        for (const key of squares(stretch.ends, 0))
+          (stretches.get(key) ?? stretches.set(key, []).get(key)!).push(stretch);
+      }
+    }
+    return squares(poly, reach).flatMap((key) => stretches.get(key) ?? []);
+  };
+  const onRoad = (poly: Pt[], margin: number) =>
+    roadsNear(poly, margin + 6).some((s) => lineNearPoly(poly, s.ends, s.half + margin));
   const clearOfPlaza = (poly: Pt[], margin: number) =>
     !plaza ||
     (!insidePoly([plaza.x, plaza.y], poly) &&
@@ -437,7 +488,7 @@ export function planTown(input: PlanInput): VillageMap {
     if (!clearOfPlaza(poly, 1.5)) return false;
     if (citadel && overlaps(citadel, poly, 3)) return false;
     if (wallLine && lineNearPoly(poly, wallLine, 3)) return false;
-    if (roads.some((r) => lineNearPoly(poly, r.points, r.width / 2 + 0.6))) return false;
+    if (onRoad(poly, 0.6)) return false;
     return !crowded(poly, margin);
   };
 
@@ -531,13 +582,16 @@ export function planTown(input: PlanInput): VillageMap {
     }
   };
   roads.forEach((_, i) => addSprouts(i));
+  let measured = 0;
+  let built = 0;
+  /** Quantos lotes cabem à beira das ruas que existem. */
   const capacity = () => {
-    let total = 0;
-    for (const r of roads) {
-      const len = lineLength(r.points);
-      for (let s = 0; s < len; s += 8) if (rad(along(r.points, s)!.p) <= 1) total += 8;
+    for (; measured < roads.length; measured++) {
+      const { points } = roads[measured]!;
+      const len = lineLength(points);
+      for (let s = 0; s < len; s += 8) if (rad(along(points, s)!.p) <= 1) built += 8;
     }
-    return (total * 2) / 13;
+    return (built * 2) / 13;
   };
 
   let again = dense > 0;
@@ -563,16 +617,16 @@ export function planTown(input: PlanInput): VillageMap {
         if (!inside(next) || rad(next) > 1.06 || water(next)) break;
         const tip: Pt[] = [last, next];
         if (citadel && lineNearPoly(citadel, tip, 5)) break;
-        if (taken.some((t) => lineNearPoly(t, tip, 3.6))) break;
+        if (crosses(tip, 3.6)) break;
         // chegando perto de outra via, liga nela
         let join: { p: Pt; d: number } | null = null;
-        for (let j = 0; j < roads.length; j++) {
-          if (j === sprout.road && k < 3) continue;
-          const q = nearestOn(next, roads[j]!.points);
+        for (const stretch of roadsNear([next], 12)) {
+          if (stretch.road === sprout.road && k < 3) continue;
+          const q = nearestOn(next, stretch.ends);
           if (q.d < 12 && (!join || q.d < join.d)) join = q;
         }
         if (join) {
-          if (!taken.some((t) => lineNearPoly(t, [last, join.p], 3.2))) pts.push(join.p);
+          if (!crosses([last, join.p], 3.2)) pts.push(join.p);
           break;
         }
         pts.push(next);
@@ -585,7 +639,8 @@ export function planTown(input: PlanInput): VillageMap {
       for (let s = 16; s < len - 6; s += 6) {
         samples++;
         const p = along(pts, s)!.p;
-        if (roads.some((r) => distToPolyline(p, r.points) < 21 - 3 * dense)) close++;
+        const near = 21 - 3 * dense;
+        if (roadsNear([p], near).some((r) => distToPolyline(p, r.ends) < near)) close++;
       }
       if (samples && close / samples > 0.4) continue;
       roads.push({ points: pts, width: 5, main: false, kind: "rua" });
@@ -675,10 +730,15 @@ export function planTown(input: PlanInput): VillageMap {
       model: g.wonder,
     });
   }
-  if (o.temple) {
+  for (let i = 0; o.temple && i <= Math.floor(cfg.target / 500); i++) {
     const round = tents || style === "tropical";
     const roof: Roof = style === "deserto" ? "plano" : round ? "redondo" : "duas-aguas";
-    place(round ? [17, 17] : [13, 20], (s) => s.rad, {
+    const a = i * 2.4 + placeSeed * 0.7;
+    const spot: Pt = [center[0] + Math.cos(a) * R * 0.75, center[1] + Math.sin(a) * R * 0.55];
+    const score = i
+      ? (s: Slot) => Math.hypot(s.p[0] - spot[0], s.p[1] - spot[1])
+      : (s: Slot) => s.rad;
+    place(round ? [17, 17] : [13, 20], score, {
       floors: 3,
       tone: 2,
       kind: "templo",
@@ -691,11 +751,20 @@ export function planTown(input: PlanInput): VillageMap {
       if (cfg.target < spec.from) continue;
       // moinho é coisa de vila com roças, no mundo de fantasia
       if (model === "moinho" && (era || !o.fields || cfg.target > 250)) continue;
-      place(spec.size, scoreFor(model, spec.at), {
-        floors: spec.floors,
-        tone: Math.floor(extra() * 4),
-        model,
-      });
+      // cidade grande tem um de cada serviço de bairro a cada tantas construções
+      const copies = REPEATED.has(model) ? 1 + Math.floor(cfg.target / 400) : 1;
+      for (let i = 0; i < copies; i++) {
+        // o primeiro fica no lugar de sempre; os outros, um em cada lado da cidade
+        const a = i * 2.4 + placeSeed;
+        const spot: Pt = [
+          center[0] + Math.cos(a) * R * 1.35 * 0.6,
+          center[1] + Math.sin(a) * R * 0.6,
+        ];
+        const score = i
+          ? (s: Slot) => Math.hypot(s.p[0] - spot[0], s.p[1] - spot[1]) + extra() * 6
+          : scoreFor(model, spec.at);
+        place(spec.size, score, { floors: spec.floors, tone: Math.floor(extra() * 4), model });
+      }
     }
   }
   // O que a vocação pede; vilas pequenas constroem só uma parte.
@@ -748,7 +817,9 @@ export function planTown(input: PlanInput): VillageMap {
       const first = placeSeed % sights.length;
       list = ["hotel", ...[0, 2, 4].map((k) => sights[(first + k) % sights.length]!), "hotel"];
     }
-    return list.slice(0, cfg.target < 40 ? 2 : cfg.target < 120 ? 4 : list.length);
+    const some = list.slice(0, cfg.target < 40 ? 2 : cfg.target < 120 ? 4 : list.length);
+    // cidade grande tem mais de um de cada
+    return Array.from({ length: 1 + Math.floor(cfg.target / 600) }, () => some).flat();
   })();
   grow(cfg.target * 0.8);
   wanted.forEach(special);
@@ -756,7 +827,7 @@ export function planTown(input: PlanInput): VillageMap {
 
   /* ---------- Comércio e indústria ---------- */
   if (!tents) {
-    const shops = Math.min(40, Math.max(2, Math.round(cfg.target * 0.1)));
+    const shops = Math.max(2, Math.round(cfg.target * 0.1));
     const order = slots
       .filter((s) => s.rad < 0.8)
       .map((s) => ({
@@ -778,7 +849,7 @@ export function planTown(input: PlanInput): VillageMap {
       });
       made++;
     }
-    const plants = Math.max(2, Math.min(10, Math.round(cfg.target * 0.035)));
+    const plants = Math.max(2, Math.round(cfg.target * 0.03));
     for (let i = 0; i < plants; i++) special(i % 2 ? "galpao" : "oficina");
   }
 
@@ -847,7 +918,8 @@ export function planTown(input: PlanInput): VillageMap {
   const farms: Pt[] = [];
   if (o.fields && !tents && g?.farmland !== false) {
     const goal =
-      sector === "agricultura" ? 12 : sector === "pecuaria" ? 9 : cfg.target < 30 ? 2 : 3;
+      (sector === "agricultura" ? 12 : sector === "pecuaria" ? 9 : cfg.target < 30 ? 2 : 3) +
+      Math.floor(cfg.target / 200);
     const tried = new Set<Slot>();
     const sow = () => {
       const order = slots
@@ -894,7 +966,7 @@ export function planTown(input: PlanInput): VillageMap {
         const last = pts[pts.length - 1]!;
         const p: Pt = [last[0] + Math.cos(dir) * 8, last[1] + Math.sin(dir) * 8];
         const tip: Pt[] = [last, p];
-        if (!inside(p, EDGE - 6) || water(p) || taken.some((t) => lineNearPoly(t, tip, 3))) break;
+        if (!inside(p, EDGE - 6) || water(p) || crosses(tip, 3)) break;
         if (citadel && lineNearPoly(citadel, tip, 4)) break;
         pts.push(p);
         dir += (extra() - 0.5) * 0.25;
@@ -927,7 +999,7 @@ export function planTown(input: PlanInput): VillageMap {
       clearOfPlaza(box, 0.5) &&
       !(citadel && overlaps(citadel, box, 1)) &&
       !(wallLine && lineNearPoly(box, wallLine, 2)) &&
-      !roads.some((r2) => lineNearPoly(box, r2.points, r2.width / 2 + 0.4)) &&
+      !onRoad(box, 0.4) &&
       !crowded(box, 0.3)
     );
   };
@@ -953,7 +1025,7 @@ export function planTown(input: PlanInput): VillageMap {
       1.8 + treeRand(),
     );
   }
-  const goal = trees.length + Math.round(320 * leafy);
+  const goal = trees.length + Math.round(320 * leafy * (W / MAP_WIDTH) ** 2);
   for (let tries = 0; tries < goal * 5 && trees.length < goal; tries++) {
     const x = treeRand() * W;
     const y = treeRand() * H;
@@ -984,7 +1056,7 @@ export function planTown(input: PlanInput): VillageMap {
       }
       if (spot) list.push({ kind: "comercial", at: spot });
     }
-    const homes = Math.max(1, Math.min(4, Math.round(cfg.target / 110) + 1));
+    const homes = Math.max(1, Math.min(8, Math.round(cfg.target / 110) + 1));
     for (let i = 0; i < homes; i++)
       list.push({
         kind: "residencial",

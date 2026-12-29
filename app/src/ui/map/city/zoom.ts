@@ -47,16 +47,22 @@ export const coveredByTown = (at: Place, burgs: readonly Place[], s: number) =>
  */
 export const patchAlpha = (s: number) => 1 - ramp(s * CITY_CELLS, 80, 80);
 
-export function cityRect(burg: Place, view: View) {
-  const w = view.s * CITY_CELLS;
+/** `scale`: cidade grande tem o desenho maior que o comum (ver `townFrame`). */
+export function cityRect(burg: Place, view: View, scale = 1) {
+  const w = view.s * CITY_CELLS * scale;
   const h = w * ASPECT;
   return { x: burg.x * view.s + view.x - w / 2, y: burg.y * view.s + view.y - h / 2, w, h };
 }
 
-export function citiesInView<T extends Place>(view: View, size: Size, burgs: readonly T[]): T[] {
+export function citiesInView<T extends Place>(
+  view: View,
+  size: Size,
+  burgs: readonly T[],
+  scaleOf: (b: T) => number = () => 1,
+): T[] {
   if (cityAlpha(view.s) <= 0) return [];
   return burgs.filter((b) => {
-    const r = cityRect(b, view);
+    const r = cityRect(b, view, scaleOf(b));
     return r.x < size.w && r.x + r.w > 0 && r.y < size.h && r.y + r.h > 0;
   });
 }
