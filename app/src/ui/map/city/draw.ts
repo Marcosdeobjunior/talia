@@ -13,6 +13,7 @@ import {
 import { distToSegment, type Pt } from "../../../world/geom";
 import { MAP_H, MAP_W, type Building, type VillageMap } from "../../../world/village";
 import { footprint, lookOf, paintModel, paintModelFlat, paintShadow } from "./models";
+import { wallRuns } from "./walls";
 import { CITY_CELLS, townShown } from "./zoom";
 
 /** Pixels da imagem por unidade do desenho (2560 × 1600). */
@@ -230,24 +231,7 @@ function paintWall(
   gates: VillageMap["gates"],
 ) {
   const open = (p: Pt) => gates.some((g) => Math.hypot(p[0] - g.x, p[1] - g.y) < g.width / 2 + 2);
-  const runs: Pt[][] = [[]];
-  const posts: Pt[] = [];
-  let was = open(wall[0]!);
-  for (let i = 0; i < wall.length; i++) {
-    const a = wall[i]!;
-    const b = wall[(i + 1) % wall.length]!;
-    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
-    for (let k = 0; k < steps; k++) {
-      const p: Pt = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
-      const gap = open(p);
-      if (gap !== was) posts.push(p);
-      was = gap;
-      if (gap) {
-        if (runs[runs.length - 1]!.length) runs.push([]);
-      } else runs[runs.length - 1]!.push(p);
-    }
-  }
-  if (!open(wall[0]!)) runs[runs.length - 1]!.push(wall[0]!);
+  const { runs, towers } = wallRuns(wall, open);
   for (const run of runs) {
     if (run.length < 2) continue;
     path(ctx, shift(run, 2.5, 2.5), false);
@@ -256,7 +240,6 @@ function paintWall(
     stroke(ctx, width, "#8f887a");
     stroke(ctx, width * 0.35, "#c2bbaa");
   }
-  const towers = [...wall.filter((p) => !open(p)), ...posts];
   for (const [x, y] of towers) {
     disc(ctx, x + 1.5, y + 1.5, width);
     fill(ctx, "rgba(8,14,20,.3)");
@@ -512,13 +495,21 @@ export function drawCityLabels(
 
   // o mapa-múndi deixa o ponto e o nome quando o desenho entra: passa a ser daqui
   if (townShown(rect.w / CITY_CELLS)) {
-    // logo acima das construções (sem contar as poucas mais afastadas)
-    const tops = v.buildings.map((b) => b.center[1]).sort((a, b) => a - b);
+    // logo acima dos telhados (sem contar os poucos mais afastados)
+    const tops = v.buildings
+      .map((b) => Math.min(...b.corners.map((c) => c[1])))
+      .sort((a, b) => a - b);
     const top = tops[Math.floor(tops.length * 0.05)] ?? v.center[1];
-    text(name, v.center[0], top - 14 / k, rect.w < 320 ? 13 : 17, "#3c4043", 0, 700);
+    const size = rect.w < 320 ? 13 : 17;
+    text(name, v.center[0], top - (size / 2 + 6) / k, size, "#3c4043", 0, 700);
   }
-  // bairros a meia distância
-  if (k > 0.9 && k < 5)
+  // bairros a meia distância, se a cidade na tela tiver lugar para os nomes
+  const across = v.buildings
+    .filter((b) => b.model !== "fazenda")
+    .map((b) => b.center[0])
+    .sort((a, b) => a - b);
+  const wide = ((across[across.length - 1] ?? 0) - (across[0] ?? 0)) * k;
+  if (k > 0.9 && k < 5 && wide > 240)
     for (const d of v.districts)
       text(d.name.toLocaleUpperCase("pt-BR"), d.at[0], d.at[1], 11, "#8a6d3b", 0, 700);
   if (k <= 1.2) return;

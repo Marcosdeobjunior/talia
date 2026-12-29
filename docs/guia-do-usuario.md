@@ -1491,10 +1491,15 @@ inventados) e **estradas** entre elas.
   alternador, e o Satélite usa o desenho comum.
 - **Cidades em qualquer zoom:** toda cidade aparece no mapa (plano e globo) desde o planeta
   inteiro. A **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um
-  ponto claro. Capitais têm nome sempre; os outros nomes surgem ao aproximar. A área construída
-  tem sempre o tamanho da cidade: de longe quase não se vê e, ao aproximar, cresce junto com o
+  ponto claro; o ponto cresce com a população. Capitais têm nome sempre; os outros nomes surgem
+  ao aproximar. A área construída
+  tem sempre o tamanho da cidade (quanto mais habitantes, maior): de longe quase não se vê e, ao aproximar, cresce junto com o
   mapa até virar o desenho das ruas, que então toma o lugar do ponto (e dos marcadores colados à
   cidade). A camada **Cidades** esconde tudo isso.
+- **Território de um estado ou de uma cidade:** passe o mouse sobre o nome de um estado, ou sobre
+  o nome ou o ponto de uma cidade, e a extensão dele fica destacada de leve, com contorno (no
+  plano e no **Globo**). O território de uma cidade são as terras do estado dela mais próximas dela
+  que das outras cidades. Não vale com uma ferramenta de terreno na mão.
 - **Ruas das cidades:** aproxime com a roda sobre uma cidade (ou use **Ver as ruas no mapa** em
   **Editar povoado**) e a cidade aparece sobre o terreno do mapa, no plano e no **Globo** (estilo
   Satélite). O mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o

@@ -35,6 +35,31 @@ describe("nome da cidade desenhada", () => {
     expect(name.y).toBeLessThanOrEqual(top - 8);
   });
 
+  it("não cobre os telhados quando a cidade já é grande na tela", () => {
+    const { written, rect } = at(640);
+    const name = written.find((w) => w.text === "Serion")!;
+    const roofs = village.buildings.map((b) => Math.min(...b.corners.map((c) => c[1])));
+    roofs.sort((a, b) => a - b);
+    const roof = rect.y + roofs[Math.floor(roofs.length * 0.05)]! * (rect.w / MAP_W);
+    // o nome (17 px de altura, centrado) termina antes do telhado mais alto
+    expect(name.y + 8).toBeLessThanOrEqual(roof);
+  });
+
+  it("num povoado pequeno os bairros não se amontoam sobre as casas", () => {
+    const districts = (population: number) => {
+      const v = generateVillage({
+        ...defaultMapOptions(9),
+        geo: { seed: 9, population, roads: [0, 3] },
+      });
+      const { ctx, written } = recorder();
+      drawCityLabels(ctx, v, { x: 200, y: 200, w: 640, h: 400 }, "Serion", "satelite");
+      const names = v.districts.map((d) => d.name.toLocaleUpperCase("pt-BR"));
+      return written.filter((w) => names.includes(w.text)).length;
+    };
+    expect(districts(400)).toBe(0);
+    expect(districts(20000)).toBeGreaterThan(2);
+  });
+
   it("não se escreve enquanto o desenho quase não aparece", () => {
     expect(at(30).written).toEqual([]);
   });

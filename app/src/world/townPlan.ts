@@ -210,27 +210,28 @@ function floorsFor(
 }
 
 /**
- * Quantas construções desenhar e o raio da área construída, pela população.
- * Na fantasia cada casa abriga ~6 pessoas; no mundo real, ~40 por prédio (com
- * apartamentos). Quem não cabe no chão vai para andares a mais (`want`).
+ * Quantas construções e que área a cidade ocupa, pela população. A área cresce
+ * em toda a faixa das cidades do mapa (no mundo real, com 60 vezes mais gente).
+ * Na fantasia cada casa abriga ~6 pessoas; no mundo real, ~40 por prédio: quem
+ * não cabe no chão vai para andares a mais (`want`).
  */
 export function townSize(population: number, era: VillageGeo["era"]) {
   const per = era === "atual" ? 40 : 6;
   const want = population / per;
-  // Até ~100 construções o mapa mostra todas; daí em diante a área cresce mais
-  // devagar que a população (cidade grande é mais densa e mais alta).
-  const target = Math.round(
-    Math.max(5, Math.min(650, want < 100 ? want : 100 * (want / 100) ** 0.55)),
-  );
-  return { target, radius: Math.max(30, Math.min(175, 9.5 * Math.sqrt(target))), want };
+  const radius = fitRadius(30 * Math.max(0, population / (era === "atual" ? 12_000 : 200)) ** 0.33);
+  // Até ~100 construções o mapa mostra todas; daí em diante crescem mais devagar
+  // que a população (cidade grande é mais densa e mais alta), e só as que cabem.
+  const dense = want < 100 ? want : 100 * (want / 100) ** 0.55;
+  const target = Math.round(Math.max(5, Math.min(650, dense, (radius / 8) ** 2)));
+  return { target, radius, want };
 }
 
 /** O raio (unidades do desenho) que a cidade ocupa: cabe no desenho de 640×400. */
-const fitRadius = (radius: number) => Math.max(30, Math.min(136, radius));
+const fitRadius = (radius: number) => Math.max(30, Math.min(160, radius));
 
 /** O raio desenhado de uma cidade com essa população. */
 export const townRadius = (population: number, era?: Era) =>
-  fitRadius(townSize(population, era === "atual" ? era : undefined).radius);
+  townSize(population, era === "atual" ? era : undefined).radius;
 
 /** Ponto e direção a uma distância `s` ao longo da linha. */
 export function along(line: Pt[], s: number): { p: Pt; angle: number } | null {

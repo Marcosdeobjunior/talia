@@ -636,6 +636,11 @@ direções e bustrofédon).
   (`cityAlpha`). Com o desenho visível (`townShown`), o ponto, o nome e os marcadores colados à
   cidade (`coveredByTown`) passam a ser dele. O desenho usa miniaturas até `MAP_W` pixels de
   largura e a imagem grande só de perto.
+- Território sob o mouse: os desenhos anotam a caixa de cada nome (`AreaHit`, `ui/map/areas.ts`);
+  `world/territory.ts` marca as células (dentro/borda) do estado, ou da parte dele mais perto da
+  cidade. No plano vira uma imagem `COLS×ROWS` (`areaCanvas`, `DrawOptions.hover`); no globo é
+  amostrada na esfera (`areaAlpha`).
+- Muralhas: `ui/map/city/walls.ts` abre o muro nos portões e na água e descarta os tocos soltos.
 - Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
   se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o
   zoom ancora; `useCityLayer` gera a cidade com a água do mapa (`FlatOptions.water`, o mesmo

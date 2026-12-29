@@ -15,6 +15,8 @@ import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./pl
 import { usePlanet } from "./planet/usePlanet";
 import { cloudAmount } from "./planet/camera";
 import { coveredByTown, DEEP_S, GLOBE_MAX_ZOOM, patchAlpha, townShown } from "./city/zoom";
+import { areaAlpha, areaAt, areaKey, type AreaHit } from "./areas";
+import { territory } from "../../world/territory";
 import { townData } from "./planet/towns";
 import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
@@ -411,6 +413,9 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const shownLabels = useRef(new Set<string>());
   const labelHits = useRef<LabelHit[]>([]);
+  // nomes de estados e cidades na tela, e o território do que está sob o mouse
+  const areaHits = useRef<AreaHit[]>([]);
+  const over = useRef<{ key: string; cells: Uint8Array } | null>(null);
   /** Relógio das nuvens (ms), andado pelo requestAnimationFrame. */
   const clock = useRef(0);
   /** As cidades, no formato do shader do planeta. */
@@ -590,6 +595,23 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       R * (Math.cos(r.lat) * Math.sin(lat) - Math.sin(r.lat) * Math.cos(lat) * Math.cos(dl));
     return { x: cx + x, y: cy - y, depth: cosc };
   };
+  /** O território destacado, amostrado na esfera a cada poucos pixels. */
+  const drawArea = (ctx: CanvasRenderingContext2D, cells: Uint8Array, w: number, h: number) => {
+    const step = 2;
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(w / step);
+    c.height = Math.ceil(h / step);
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(c.width, c.height);
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) {
+        const at = unproject((x + 0.5) * step, (y + 0.5) * step);
+        const alpha = at ? areaAlpha(cells, at[0], at[1]) : 0;
+        if (alpha) img.data.set([255, 245, 215, alpha], (y * c.width + x) * 4);
+      }
+    g.putImageData(img, 0, 0);
+    ctx.drawImage(c, 0, 0, c.width * step, c.height * step);
+  };
   const unproject = (sx: number, sy: number) => {
     const { R, cx, cy } = geom();
     const r = rot.current;
@@ -754,6 +776,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     /** Marcador que o desenho de uma cidade já cobre. */
     const covered = (m: { x: number; y: number }) =>
       !!q.drawCities && onPlanet.current && coveredByTown(m, q.map.burgs, pxPerCell);
+    const areas: AreaHit[] = [];
+    areaHits.current = areas;
     if (streets) {
       shownLabels.current = shown;
       labelHits.current = hits;
@@ -849,6 +873,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         }
       }
     }
+    if (over.current) drawArea(ctx, over.current.cells, w, h);
     ctx.textBaseline = "middle";
     if (q.layers.rotulos) {
       ctx.textAlign = "center";
@@ -860,6 +885,11 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.25) * 3);
         // com o zoom o nome não passa de um título
         const fs = Math.min(34, Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2));
+        /** As caixas que este nome ocupar passam a apontar para o estado. */
+        const from = placed.length;
+        const note = () => {
+          for (const box of placed.slice(from)) areas.push({ of: { state: k }, box });
+        };
         // Curvo ao longo do território (acompanhando a esfera), quando couber.
         const path = l.path && !photo ? onScreen(l.path, 0.25) : null;
         if (
@@ -873,7 +903,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
             placed,
           })
         )
-          return;
+          return note();
         // Reto no centro; sem lugar livre (outro nome ali), um pouco menor.
         let size = fs;
         ctx.font = `600 ${size}px ${face}`;
@@ -891,6 +921,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         ctx.strokeText(text, pt.x, pt.y);
         ctx.fillStyle = photo ? "#ffffff" : "#f4ecdc";
         ctx.fillText(text, pt.x, pt.y);
+        note();
       });
       ctx.globalAlpha = 1;
     }
@@ -912,11 +943,13 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           selected: sel,
           scale: zoom > 1.2 ? 0.95 : 0.75,
         });
+        areas.push({ of: { burg: b.id }, box: [pt.x - 8, pt.y - 8, pt.x + 8, pt.y + 8] });
         if (q.layers.rotulos && (cap || sel || (L3 && zoom > 0.9)) && pt.depth > 0.3) {
           ctx.font = `${cap ? "700 12.5px" : "500 11px"} ${face}`;
           const tw = ctx.measureText(b.name).width;
           if (!cap && !sel && !free(pt.x + 7, pt.y - 13, tw, 14)) continue;
           placed.push([pt.x + 7, pt.y - 13, pt.x + 7 + tw, pt.y + 1]);
+          areas.push({ of: { burg: b.id }, box: [pt.x + 7, pt.y - 13, pt.x + 7 + tw, pt.y + 1] });
           shown.add("c:" + b.id);
           ctx.textAlign = "left";
           ctx.lineWidth = 3;
@@ -1734,6 +1767,15 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       request();
       return;
     }
+    const area = d || editing ? null : areaAt(areaHits.current, l.x, l.y);
+    const key = area ? areaKey(area) : null;
+    if (key !== (over.current?.key ?? null)) {
+      over.current = area && {
+        key: areaKey(area),
+        cells: territory(p.derived.owner, p.map.burgs, area),
+      };
+      request();
+    }
     const cell = unproject(l.x, l.y);
     if (d?.edit && cell) p.onEdit?.("move", cell[0], cell[1], e);
     if (editing) request();
@@ -1853,6 +1895,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         onPointerCancel={onUp}
         onPointerLeave={() => {
           cursor.current = null;
+          if (over.current) {
+            over.current = null;
+            request();
+          }
           p.onHover(null, null);
           if (editing) request();
         }}

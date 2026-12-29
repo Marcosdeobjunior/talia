@@ -132,7 +132,7 @@ export function drawMarkerGlyph(
 
 /** Raio do marcador de cidade na tela, pelo tamanho dela. */
 export const cityDotRadius = (population: number, capital: boolean) =>
-  capital ? 7 : population >= 5000 ? 5 : 3.4;
+  Math.min(6.5, 2.8 + 1.8 * Math.log10(Math.max(200, population) / 200)) + (capital ? 1.4 : 0);
 
 /**
  * Marcador de cidade visto de longe: capital é um disco dourado com estrela,

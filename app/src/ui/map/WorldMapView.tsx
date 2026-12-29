@@ -42,6 +42,7 @@ import { ClimateDialog } from "./ClimateDialog";
 import { GlobeView } from "./GlobeView";
 import { MapLoading } from "./MapLoading";
 import { useCityLayer } from "./city/useCityLayer";
+import { territory } from "../../world/territory";
 import { CITY_CELLS, cityAlpha, DEEP_S, patchAlpha, zoomStep } from "./city/zoom";
 import { townData } from "./planet/towns";
 import { MAP_H, MAP_W } from "../../world/village";
@@ -106,6 +107,7 @@ import {
 } from "../../world/society";
 import { bigNumber, ruralPopulation, settlementInfo } from "../../world/settlement";
 import { drawWorld, stateMask, type BurgMeta } from "./worldDraw";
+import { areaAt, areaCanvas, areaKey, type Area, type AreaHit } from "./areas";
 import { PolarView } from "./PolarView";
 import { AtlasView } from "./AtlasView";
 import { deriveWorldAsync } from "../../world/deriveAsync";
@@ -1000,6 +1002,16 @@ function WorldEditor({
     () => (selectedStateIndex >= 0 ? stateMask(derived, selectedStateIndex) : null),
     [derived, selectedStateIndex],
   );
+  // o nome sob o mouse e o território dele
+  const areaHits = useRef<AreaHit[]>([]);
+  const [over, setOver] = useState<Area | null>(null);
+  const overKey = over ? areaKey(over) : null;
+  const hoverArea = useMemo(
+    () => (over ? areaCanvas(territory(derived.owner, map.burgs, over)) : null),
+    // o mesmo nome dá o mesmo território
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [derived, map.burgs, overKey],
+  );
   const [brushAt, setBrushAt] = useState<{ x: number; y: number } | null>(null);
   // Cidade sendo arrastada (só o marcador anda; o mapa se refaz ao soltar).
   const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -1191,6 +1203,8 @@ function WorldEditor({
       selectedRoad: selected?.kind === "road" ? selected.id : null,
       draft: tool === "rota" ? draft : null,
       highlight,
+      hover: hoverArea,
+      hits: (areaHits.current = []),
       brush:
         painterTool && brushAt ? { ...brushAt, r: brush * CPD, core: BRUSH_CORE * hard } : null,
       furniture: !deep,
@@ -1225,6 +1239,7 @@ function WorldEditor({
     derived,
     meta,
     highlight,
+    hoverArea,
     painterTool,
     brushAt,
     brush,
@@ -1757,6 +1772,12 @@ function WorldEditor({
     }
     const [x, y] = toMap(e);
     setHover(hoverText(x, y));
+    const at = canvas.current!.getBoundingClientRect();
+    const area =
+      drag.current || painterTool
+        ? null
+        : areaAt(areaHits.current, e.clientX - at.left, e.clientY - at.top);
+    if ((area && areaKey(area)) !== overKey) setOver(area);
     if (tool === "mover" && !drag.current)
       canvas.current!.style.cursor = markerAt(x, y) || burgAt(x, y) ? "pointer" : "";
     const d = drag.current;
@@ -2275,7 +2296,10 @@ function WorldEditor({
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
-          onPointerLeave={() => setHover("")}
+          onPointerLeave={() => {
+            setHover("");
+            setOver(null);
+          }}
           onWheel={onWheel}
         />
         {/* No Satélite, a versão simples (provisória) não chega a aparecer. */}

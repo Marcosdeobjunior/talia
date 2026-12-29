@@ -14,6 +14,7 @@ import { FEATURE_KINDS } from "../../world/geography";
 import type { buildProvinceVectors, buildVectors } from "../../world/worldRender";
 import { MARKER_TYPES, type Society } from "../../world/society";
 import { cityDotRadius, drawCityDot, drawMarkerGlyph, drawWonder, WONDER_LIFT } from "./mapIcons";
+import type { AreaHit } from "./areas";
 import { textOnPath } from "./mapText";
 
 /*
@@ -68,6 +69,10 @@ export interface DrawOptions {
   draft?: [number, number][] | null;
   /** Máscara do estado selecionado (uma célula por pixel). */
   highlight?: HTMLCanvasElement | null;
+  /** Território sob o nome apontado pelo mouse (ver `areaCanvas`). */
+  hover?: HTMLCanvasElement | null;
+  /** Recebe onde cada nome de estado e cidade foi desenhado. */
+  hits?: AreaHit[];
   /** Pincel sob o mouse (em células). */
   /** Cursor do pincel; `core`: parte do raio com força cheia (anel de dentro). */
   brush?: { x: number; y: number; r: number; core?: number } | null;
@@ -657,6 +662,7 @@ function drawCopy(
     ctx.stroke(vectors.borders);
     ctx.setLineDash([]);
   }
+  if (o.hover) ctx.drawImage(o.hover, 0, 0, COLS, ROWS);
   if (o.highlight) {
     ctx.globalAlpha = 0.3;
     ctx.drawImage(o.highlight, 0, 0, COLS, ROWS);
@@ -843,6 +849,12 @@ function drawCopy(
       .filter((x) => !!x.l)
       .sort((a, b) => b.l!.area - a.l!.area);
     for (const { s, l } of order) {
+      /** As caixas que este nome ocupar passam a apontar para o estado. */
+      const from = placed.length;
+      const of = { state: map.states.indexOf(s) };
+      const note = () => {
+        for (const box of placed.slice(from)) o.hits?.push({ of, box });
+      };
       const [sx, sy] = toS(l!.x, l!.y);
       const fs = Math.max(11, Math.min(30, Math.sqrt(l!.area) * view.s * 0.09));
       // No satélite o nome vai reto e em caixa normal, como nos globos.
@@ -857,7 +869,10 @@ function drawCopy(
           free,
           placed,
         });
-        if (ok) continue;
+        if (ok) {
+          note();
+          continue;
+        }
       }
       const straight = (size: number, force: boolean) => {
         ctx.font = `600 ${size}px ${T.font}`;
@@ -875,6 +890,7 @@ function drawCopy(
       };
       if (!straight(fs, false) && !straight(Math.max(10, fs * 0.72), false))
         straight(Math.max(10, fs * 0.72), true);
+      note();
     }
   }
   if (layers.rotulos && layers.rios && o.society && sd > 3.2 && L2) {
@@ -980,6 +996,8 @@ function drawCopy(
       const scale = sd > 3 ? 1 : 0.85;
       const r = cityDotRadius(population, cap) * scale;
       drawCityDot(ctx, sx, sy, { capital: cap, population, selected: sel, scale });
+      const of = { burg: b.id };
+      o.hits?.push({ of, box: [sx - r - 3, sy - r - 3, sx + r + 3, sy + r + 3] });
       if (meta?.port && sd > 2.4) anchor(ctx, sx - r - 6, sy + 3);
       const big = (meta?.population ?? 0) >= 5000;
       if (layers.rotulos && (cap || sel || (L3 && sd > 3.2) || (big && L2 && sd > 2.2))) {
@@ -997,6 +1015,7 @@ function drawCopy(
         if (!spot) continue;
         const [lx, ly] = spot;
         placed.push([lx, ly - 7, lx + tw + 2, ly + 7]);
+        o.hits?.push({ of, box: [lx, ly - 7, lx + tw + 2, ly + 7] });
         ctx.lineWidth = 3;
         ctx.strokeStyle = T.halo;
         ctx.strokeText(b.name, lx, ly);
