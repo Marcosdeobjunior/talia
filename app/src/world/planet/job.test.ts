@@ -25,12 +25,13 @@ describe("trabalho do planeta", () => {
   const results: PlanetResult[] = [];
   runPlanetJob({ input, cities, levels: [32, 64, 96] }, (r) => results.push(r));
 
-  it("entrega o rascunho e depois o completo, com as cidades em terra e acesas", () => {
+  it("entrega cada resolução assim que fica pronta, com as cidades em terra e acesas", () => {
     expect(results.map((r) => [r.textures.n, r.done])).toEqual([
+      [32, false],
       [64, false],
       [96, true],
     ]);
-    const last = results[1]!;
+    const last = results[2]!;
     const k = cellOfDir(0, 0, -1, 96);
     expect(last.height[k]).toBeGreaterThan(0);
     expect(last.lights[k]).toBeGreaterThan(0);
@@ -40,7 +41,7 @@ describe("trabalho do planeta", () => {
 
   it("com o planeta já pronto, só refaz as luzes", () => {
     const again: PlanetResult[] = [];
-    const cached = results[1]!.textures;
+    const cached = results[2]!.textures;
     runPlanetJob({ input, cities: [], levels: [32, 64, 96], cached }, (r) => again.push(r));
     expect(again.length).toBe(1);
     expect(again[0]!.textures).toBe(cached);

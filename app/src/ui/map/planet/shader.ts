@@ -19,6 +19,9 @@ uniform vec2 size;             // pixels do canvas
 uniform float radius;          // raio do globo em pixels
 uniform vec3 cam_f, cam_r, cam_u, sun;
 uniform float cloud_rot, k_rivers, k_grid, k_clouds;
+uniform vec4 towns[160];       // cidades: xyz, a direção; w, o raio (radianos)
+uniform int n_towns;
+uniform float k_towns;         // força da área construída (sai quando as ruas entram)
 out vec4 outColor;
 
 const float PI = 3.14159265;
@@ -67,7 +70,36 @@ struct Surf {
   vec3 slope;   // xy: inclinação (leste, norte) já exagerada
   float water;
   float ice;
+  float river;
+  float town;   // quanto de área construída (0 a 1)
 };
+
+// Área construída em p: manchas de borda irregular em volta de cada cidade, do
+// tamanho dela em qualquer zoom (de longe, menor que um pixel, some).
+float urban(vec3 p, float foot, out vec3 tone) {
+  float u = 0.0;
+  tone = vec3(0.0);
+  for (int i = 0; i < n_towns; i++) {
+    float R = towns[i].w;
+    vec3 d = p - towns[i].xyz;
+    float l = length(d);
+    if (l > R * 1.8) continue;
+    vec3 q = d / R;
+    vec3 o = vec3(float(i) * 7.13);
+    float edge = l / R + 0.75 * vnoise(q * 2.3 + o) + 0.35 * vnoise(q * 5.1 + o);
+    float v = (1.0 - smoothstep(0.45, 1.1, edge)) * smoothstep(0.4, 1.6, R / foot);
+    if (v > u) {
+      u = v;
+      // telhados miúdos, como numa foto; some quando cada mancha passaria de uns
+      // pixels, para não virar um quadriculado
+      float fine = 1.0 - smoothstep(2.0, 6.0, R / 13.0 / foot);
+      float block = vnoise(q * 7.0 + o) * fine, roof = vnoise(q * 13.0 + o + 5.0) * fine;
+      tone = mix(S(112.0, 106.0, 96.0), S(158.0, 150.0, 138.0), clamp(block + 0.5, 0.0, 1.0));
+      tone = mix(tone, S(132.0, 86.0, 66.0), smoothstep(0.08, 0.4, roof) * 0.75);
+    }
+  }
+  return u;
+}
 
 // evapotranspiração potencial, mm/ano
 float pet(float T) { return max(28.0 * (T + 8.0) + 0.55 * T * abs(T), 120.0); }
@@ -125,7 +157,9 @@ Surf surface(vec3 p, float foot) {
   if (close > 0.0 && !sea) {
     float q = max(foot * 1.5, 0.00008);
     float a0 = fbm_lod(p0, 1500.0, 5, foot);
-    g += vec2(fbm_lod(p0 + e * q, 1500.0, 5, foot) - a0, fbm_lod(p0 + n * q, 1500.0, 5, foot) - a0) / q * 0.000035 * (0.12 + relief) * close;
+    // muito de perto a ruga fina viraria um pontilhado sujo: amacia
+    float fine = mix(0.2, 1.0, smoothstep(0.000008, 0.00012, foot));
+    g += vec2(fbm_lod(p0 + e * q, 1500.0, 5, foot) - a0, fbm_lod(p0 + n * q, 1500.0, 5, foot) - a0) / q * 0.000035 * (0.12 + relief) * close * fine;
   }
   g *= sea ? ex * 0.42 : ex;
   float conc = ((hE + hW + hN + hS) * 0.25 - h) / d / 6371.0 * ex;
@@ -136,15 +170,22 @@ Surf surface(vec3 p, float foot) {
   float T = cl.x - 6.0 * max(h, 0.0);
   float lake = sea ? 0.0 : smoothstep(0.35, 0.65, wt.z);
   s.water = sea ? 1.0 : lake;
+  s.town = 0.0;
   float snow = smoothstep(-1.0, -7.5, T + 3.0 * n1 + 2.0 * n2 + min(length(g), 1.5) * 1.6);
   float seaice = smoothstep(-6.5, -10.0, cl.x + 5.0 * n1 + 1.5 * n2);
 
   // rios: os maiores aparecem de longe, os menores conforme a aproximação
   float gr = foot / 0.00153;
   float far = smoothstep(0.55, 2.4, gr);
-  float ra = line_aa(wt.x, mix(0.62, 0.70, far), max(gr * 1.1, 0.10)) * (1.0 - far * 0.92);
-  float rb = line_aa(wt.y, mix(0.55, 0.42, far), max(gr * 1.0, 0.10)) * (1.0 - smoothstep(3.0, 7.0, gr) * 0.7);
+  // o mesmo leito em qualquer zoom (as ruas das cidades é que o contornam)
+  // bem de perto a margem fica nítida e um pouco recortada, em vez de uma névoa
+  float near_bank = 1.0 - smoothstep(0.00002, 0.0003, foot);
+  float soft = mix(0.10, 0.02, near_bank);
+  float bank = near_bank * 0.07 * fbm_lod(p0 + 1.7, 900.0, 5, foot);
+  float ra = line_aa(wt.x + bank, mix(0.62, 0.70, far), max(gr * 1.1, soft)) * (1.0 - far * 0.92);
+  float rb = line_aa(wt.y + bank, mix(0.55, 0.42, far), max(gr * 1.0, soft)) * (1.0 - smoothstep(3.0, 7.0, gr) * 0.7);
   float river = sea ? 0.0 : max(ra, rb) * k_rivers * (1.0 - lake);
+  s.river = river;
 
   if (s.water > 0.5) {
     float dep = sea ? -h : 0.05 + 0.2 * wt.z;
@@ -167,6 +208,13 @@ Surf surface(vec3 p, float foot) {
     c = mix(c, S(26.0, 58.0, 72.0), river * 0.82);
     c = mix(c, S(238.0, 243.0, 248.0), snow);
     c = mix(c, S(206.0, 192.0, 156.0), (1.0 - smoothstep(0.2, 1.4, coast_px)) * 0.28 * (1.0 - snow) * close);
+    vec3 tone;
+    // de perto, quem desenha a cidade são as ruas e casas
+    s.town = urban(p0, foot, tone) * (1.0 - river) * k_towns;
+    // de longe, mais clara: senão se perde no verde
+    tone = mix(tone, S(196.0, 184.0, 170.0), smoothstep(0.0004, 0.003, foot) * 0.6);
+    // bem de perto as casas são desenhadas por cima: aqui fica só o chão
+    c = mix(c, tone, s.town * mix(0.45, 0.92, smoothstep(0.00002, 0.0006, foot)));
     s.albedo = c; s.ice = snow;
   }
   return s;
@@ -274,7 +322,9 @@ void main() {
     // linhas do mapa, por cima do relevo (de noite, apagadas)
     float lat = asin(clamp(p.y, -1.0, 1.0)), lon = atan(p.x, p.z);
     vec4 over = texture(t_over, vec2(fract((lon + PI) / (2.0 * PI)), (PI * 0.5 - lat) / PI));
-    c = mix(c, to_linear(over.rgb) * (0.03 + 0.72 * day), over.a);
+    // de perto elas virariam faixas borradas: somem antes
+    float texel = 2.0 * PI / float(textureSize(t_over, 0).x);
+    c = mix(c, to_linear(over.rgb) * (0.03 + 0.72 * day), over.a * smoothstep(texel * 0.12, texel * 0.4, foot));
     // nuvens com autossombra
     if (k_clouds > 0.0) {
       vec2 cl = clouds_at(p, lod);
@@ -317,5 +367,66 @@ void main() {
   col = to_srgb(tonemap(col));
   col += (hash3(ivec3(gl_FragCoord.xyz)).x - 0.5) / 255.0;
   outColor = vec4(col, 1.0);
+}
+`;
+
+/**
+ * O mapa plano: a mesma superfície, em latitude e longitude, com luz fixa do
+ * noroeste (sem nuvens nem atmosfera). `look` 0 é a foto de satélite; 1, um mapa
+ * de ruas com o relevo sombreado.
+ */
+export const FLAT_FRAGMENT =
+  FRAGMENT.slice(0, FRAGMENT.indexOf("void main() {")) +
+  `
+uniform vec2 center;   // longitude e latitude do meio do canvas
+uniform float dpp;     // radianos por pixel
+uniform float look;
+
+void main() {
+  vec2 px = gl_FragCoord.xy - size * 0.5;
+  float lon = center.x + px.x * dpp, lat = center.y + px.y * dpp;
+  if (abs(lat) > 1.5707963) { outColor = vec4(0.043, 0.078, 0.149, 1.0); return; }
+  vec3 p = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+  float foot = dpp * max(sqrt(cos(lat)), 0.3);
+  Surf s = surface(p, foot);
+  if (look > 1.5) { // só onde há água (para as ruas das cidades não a cobrirem)
+    outColor = vec4(vec3(step(0.5, max(s.water, s.river))), 1.0);
+    return;
+  }
+  // de perto, a textura miúda do chão (copas, roças, pedras)
+  if (s.water < 0.5) s.albedo *= 1.0 + 0.55 * fbm_lod(p, 4000.0, 6, foot);
+  vec3 e = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-6, 0.0, 0.0)), n = cross(p, e);
+  vec3 N = normalize(p - (e * s.slope.x + n * s.slope.y) * mix(0.85, 0.08, s.water * (1.0 - s.ice)));
+  vec3 L = normalize(-e * 0.55 + n * 0.55 + p * 0.62);
+  float dif = max(dot(N, L), 0.0);
+  vec3 c;
+  if (look < 0.5) {
+    vec3 light = vec3(1.0, 0.95, 0.88) * dif * 3.0 + vec3(0.10, 0.15, 0.24) * 0.75;
+    c = to_srgb(tonemap(s.albedo * light * mix(1.0, 0.8, s.water)));
+  } else {
+    float lod = max(log2(foot / 0.00153), 0.0);
+    vec4 cl = textureLod(t_climate, p, 0.0);
+    float h = textureLod(t_height, p, lod).x;
+    if (s.water > 0.5) {
+      c = mix(vec3(170.0, 211.0, 240.0), vec3(120.0, 174.0, 228.0), smoothstep(0.05, 2.5, -h)) / 255.0;
+    } else {
+      float ai = cl.y / pet(cl.x - 6.0 * max(h, 0.0));
+      c = mix(vec3(245.0, 233.0, 205.0), vec3(240.0, 241.0, 232.0), smoothstep(0.15, 0.4, ai)) / 255.0;
+      c = mix(c, vec3(197.0, 228.0, 184.0) / 255.0, smoothstep(0.4, 0.9, ai));
+      c = mix(c, vec3(166.0, 208.0, 160.0) / 255.0, smoothstep(0.9, 1.5, ai));
+      c = mix(c, vec3(205.0, 196.0, 184.0) / 255.0, smoothstep(1.2, 3.5, h) * 0.8);
+      c = mix(c, vec3(218.0, 212.0, 203.0) / 255.0, s.town);
+      c *= clamp(0.62 + 0.38 * dif / 0.62, 0.72, 1.1);
+    }
+    c = mix(c, vec3(0.98, 0.99, 1.0), s.ice * 0.9);
+    // de perto, o mesmo leito da foto (é o que as ruas das cidades respeitam)
+    float near = 1.0 - smoothstep(0.000015, 0.00008, foot);
+    float wide = smoothstep(0.5, 0.75, textureLod(t_water, p, lod).y) * k_rivers;
+    float river = mix(wide, step(0.5, s.river), near);
+    if (s.water < 0.5) c = mix(c, vec3(140.0, 190.0, 235.0) / 255.0, river);
+  }
+  // além das bordas, o planeta continua escurecido
+  if (abs(lon) > 3.14159265) c *= 0.55;
+  outColor = vec4(c, 1.0);
 }
 `;

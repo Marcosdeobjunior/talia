@@ -278,7 +278,6 @@ export function bakePlanet(
   for (let l = 0; l < levels.length; l++) {
     const r = relief(input, grids, levels[l]!, from);
     from = { h: r.h, n: r.n };
-    if (l < levels.length - 2) continue;
     sky ??= { climate: climate(input, climateN), clouds: bakeClouds(input, cloudN) };
     const height = finish(input, r);
     emit({

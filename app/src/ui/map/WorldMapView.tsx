@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -15,6 +16,7 @@ import { renameDocAndLinks } from "../../state/store";
 import { renameDoc, setNoteFields } from "../../manuscript/tree";
 import { distToPolyline } from "../../world/geom";
 import { BurgDialog } from "./BurgDialog";
+import type { Place } from "../../world/townPick";
 import {
   computeEconomy,
   SECTOR_COLORS,
@@ -39,6 +41,15 @@ import { MarkerDialog } from "./MarkerDialog";
 import { StateDialog } from "./StateDialog";
 import { ClimateDialog } from "./ClimateDialog";
 import { GlobeView } from "./GlobeView";
+import { MapLoading } from "./MapLoading";
+import { useCityLayer } from "./city/useCityLayer";
+import { territory } from "../../world/territory";
+import { CITY_CELLS, cityAlpha, DEEP_S, patchAlpha, zoomStep } from "./city/zoom";
+import { townData } from "./planet/towns";
+import { MAP_W } from "../../world/village";
+import { createFlatRenderer, renderFlat, usePlanetPhoto, type FlatRenderer } from "./planet/flat";
+import { planetSupported } from "./planet/renderer";
+import { usePlanet } from "./planet/usePlanet";
 import { makeMarkovNamer, nameBase } from "../../world/names";
 import {
   BIOMES,
@@ -88,9 +99,16 @@ import {
   setBakeTexture,
   type MapMode,
 } from "../../world/worldRender";
-import { deriveSociety, MARKER_TYPES, MARKER_TYPES_BY_ERA, type Marker } from "../../world/society";
+import {
+  deriveSociety,
+  MARKER_TYPES,
+  MARKER_TYPES_BY_ERA,
+  wonderAt,
+  type Marker,
+} from "../../world/society";
 import { bigNumber, ruralPopulation, settlementInfo } from "../../world/settlement";
-import { drawWorld, stateMask, type BurgMeta } from "./worldDraw";
+import { drawWorld, stateMask, type BurgMeta, ICONS_FROM, MARKERS_FROM } from "./worldDraw";
+import { areaAt, areaCanvas, areaKey, type Area, type AreaHit } from "./areas";
 import { PolarView } from "./PolarView";
 import { AtlasView } from "./AtlasView";
 import { deriveWorldAsync } from "../../world/deriveAsync";
@@ -163,6 +181,9 @@ type Layer = (typeof LAYERS)[number][0];
 
 type CellBox = { x0: number; y0: number; x1: number; y1: number };
 /** Junta dois trechos (em células; a longitude dá a volta no planeta). */
+/** O que foi clicado numa cidade: a casa ou a rua, e a cidade. */
+type PickedPlace = { burg: Burg; place: Place };
+
 export function unionBox(a: CellBox | undefined | null, b: CellBox): CellBox {
   if (!a) return { ...b };
   // Mesma volta do planeta que o trecho já marcado.
@@ -451,6 +472,8 @@ function WorldEditor({
     typeof window === "undefined" || window.innerWidth > 900,
   );
   const [globe, setGlobe] = useStoredFlag("talia.mapa.globo", false);
+  /** No mapa plano: mapa de ruas em vez da foto de satélite. */
+  const [streets, setStreets] = useStoredFlag("talia.mapa.ruas", false);
   /** Vista dos polos (dois discos vistos de cima), por cima do plano. */
   // Vistas planas alternativas: os dois polos ou o atlas (projeções sem polos esticados).
   const [alt, setAlt] = useState<"polos" | "atlas" | null>(null);
@@ -804,8 +827,31 @@ function WorldEditor({
   /** A imagem pronta ainda vale enquanto a nova não sai (mesmo mundo, estilo e época). */
   const keeps = !!hi && hi.seed === seed && hi.input.d.era === derived.era;
   const stale = keeps && mode === "satelite" && sameLook(hi.input, bakeInput);
+  // No Satélite, o mapa usa o planeta do globo, desenhado pela placa de vídeo;
+  // sem WebGL2 (ou se o cálculo falhar) vale o desenho comum.
+  const wantPlanet = mode === "satelite" && planetSupported();
+  const planet = usePlanet(map, derived, wantPlanet, mapBusy);
+  const gpu = wantPlanet && (!!planet.result || planet.preparing);
+  /** As cidades para o relevo desenhar a área construída delas. */
+  const towns = useMemo(
+    () =>
+      layers.cidades
+        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500)
+        : new Float32Array(0),
+    [map.burgs, capitals, meta, layers.cidades],
+  );
+  const photo = usePlanetPhoto(planet.result, seed, derived.era, streets, towns);
+  const photoBase =
+    wantPlanet && photo && photo.seed === seed && photo.era === derived.era ? photo.canvas : null;
+  // planeta novo na tela: a prévia da pintura já não é precisa
+  const [seenPhoto, setSeenPhoto] = useState(photo);
+  if (seenPhoto !== photo) {
+    setSeenPhoto(photo);
+    setPaintBase(null);
+    setPaintArea(null);
+  }
   useEffect(() => {
-    if (mapBusy || (hi?.input === bakeInput && !hi.partial)) return;
+    if (gpu || mapBusy || (hi?.input === bakeInput && !hi.partial)) return;
     let cancelled = false;
     let job: BakeJob | null = null;
     const input = bakeInput;
@@ -873,7 +919,7 @@ function WorldEditor({
       job?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bakeInput, mapBusy, hi]);
+  }, [bakeInput, mapBusy, hi, gpu]);
   const bakePolar = useMemo(
     () => (polar: { pole: 1 | -1; rad: number; n: number }) =>
       bakePolarAsync(bakeInput, polar, true),
@@ -886,9 +932,7 @@ function WorldEditor({
   const sharp =
     paintBase && sameLook(paintBase.input, bakeInput) && paintBase.seed === geoLive.options.seed
       ? paintBase.canvas
-      : hi && (hi.input === bakeInput || stale)
-        ? hi.canvas
-        : base;
+      : (photoBase ?? (hi && (hi.input === bakeInput || stale) ? hi.canvas : base));
   const [detail, setDetail] = useState<{
     canvas: HTMLCanvasElement;
     region: BaseRegion;
@@ -898,7 +942,7 @@ function WorldEditor({
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // (com o fundo nítido pronto, só precisa de trecho além da resolução dele)
   const sharpScale = sharp.width / COLS;
-  const wantDetail = !painted && view.s * dpr > sharpScale * 1.15;
+  const wantDetail = !gpu && !painted && view.s * dpr > sharpScale * 1.15;
   /** Trecho sendo assado nos workers (só aparece quando estiver inteiro). */
   const detailJob = useRef<{
     job: BakeJob;
@@ -962,6 +1006,16 @@ function WorldEditor({
     () => (selectedStateIndex >= 0 ? stateMask(derived, selectedStateIndex) : null),
     [derived, selectedStateIndex],
   );
+  // o nome sob o mouse e o território dele
+  const areaHits = useRef<AreaHit[]>([]);
+  const [over, setOver] = useState<Area | null>(null);
+  const overKey = over ? areaKey(over) : null;
+  const hoverArea = useMemo(
+    () => (over ? areaCanvas(territory(derived.owner, map.burgs, over)) : null),
+    // o mesmo nome dá o mesmo território
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [derived, map.burgs, overKey],
+  );
   const [brushAt, setBrushAt] = useState<{ x: number; y: number } | null>(null);
   // Cidade sendo arrastada (só o marcador anda; o mapa se refaz ao soltar).
   const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -1013,10 +1067,12 @@ function WorldEditor({
       capitals,
       meta,
       style: mode,
+      streets: mode === "satelite" && streets,
       single: true,
     });
     return c;
   }, [
+    streets,
     alt,
     globe,
     shown,
@@ -1032,6 +1088,101 @@ function WorldEditor({
   ]);
   // Minimapa (quando aproximado) e a rosa dos ventos abaixo dele.
   const showMini = !globe && !poles && size.w > 600 && view.s > fitScale(size) * 1.3;
+  const flatCanvas = useRef<HTMLCanvasElement>(null);
+  const flat = useRef<FlatRenderer | null>(null);
+  const flatPlanet = useRef<object | null>(null);
+  const [hasFlat, setHasFlat] = useState(false);
+  useEffect(() => {
+    const c = flatCanvas.current;
+    if (!c || !planetSupported()) return;
+    flat.current = createFlatRenderer(c, () => setHasFlat(false));
+    setHasFlat(!!flat.current);
+    return () => {
+      flat.current = null;
+      flatPlanet.current = null;
+    };
+  }, []);
+  /** O relevo na tela vem da placa de vídeo. */
+  const live = gpu && hasFlat && !!planet.result && !paintBase && !painted;
+  useEffect(() => {
+    const c = flatCanvas.current;
+    const renderer = flat.current;
+    if (!c || !renderer || !live || size.w < 1) return;
+    if (flatPlanet.current !== planet.result) {
+      renderer.setPlanet(planet.result!);
+      flatPlanet.current = planet.result;
+    }
+    // o relevo não precisa de toda a densidade de telas muito finas
+    const k = Math.min(1.5, window.devicePixelRatio || 1);
+    const w = Math.round(size.w * k);
+    const h = Math.round(size.h * k);
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    renderer.draw(view, size.w, size.h, {
+      streets,
+      rivers: layers.rios,
+      towns,
+      townFade: patchAlpha(view.s),
+    });
+  }, [live, planet.result, view, size, streets, layers.rios, towns, globe, poles]);
+  /** Aproximado além do mapa-múndi: só o relevo e as cidades. */
+  const deep = view.s > DEEP_S;
+  const drawnLayers = useMemo(
+    () =>
+      deep
+        ? {
+            ...layers,
+            rios: false,
+            estradas: false,
+            fronteiras: false,
+            estados: false,
+            cidades: false,
+            rotulos: false,
+            provincias: false,
+            geografia: false,
+            grade: false,
+          }
+        : layers,
+    [deep, layers],
+  );
+  const underWater = useMemo(() => {
+    const result = planet.result;
+    if (!gpu || !result) return null;
+    /** A água sob o desenho da cidade, como o relevo a mostra. */
+    // `stretch`: no globe, a cidade cobre mais graus de longitude longe do equador
+    return (b: Burg, stretch: number, frame: { width: number; height: number }) => {
+      // a máscara de uma metrópole não passa do que a placa aceita
+      const q = Math.min(1, 2048 / (frame.width * stretch));
+      const size = {
+        w: Math.round(frame.width * stretch * q),
+        h: Math.round(frame.height * q),
+      };
+      const zoom = (MAP_W / CITY_CELLS) * q;
+      const at = { s: zoom, x: size.w / 2 - b.x * zoom, y: size.h / 2 - b.y * zoom };
+      return renderFlat(result, at, size, size, { streets: false, rivers: true, water: true });
+    };
+  }, [gpu, planet.result]);
+  const aboutCity = useCallback(
+    (b: Burg) => ({
+      sector: economy.cities.get(b.id)?.main,
+      wonder: wonderAt(society.markers, b),
+    }),
+    [economy, society],
+  );
+  const [drawCities, cityCenter, drawGlobeCities, cityScale, pickPlace] = useCityLayer(
+    shown,
+    derived,
+    session.project.notes,
+    underWater,
+    aboutCity,
+  );
+  /** A casa ou a rua clicada, com a janelinha para a ficha dela. */
+  const [place, setPlace] = useState<PickedPlace | null>(null);
+  /** Visual das cidades: foto no Satélite, mapa de ruas no resto. */
+  const cityLook = mode === "satelite" && !streets ? "satelite" : "mapa";
+
   // Desenho.
   useEffect(() => {
     const c = canvas.current;
@@ -1048,7 +1199,10 @@ function WorldEditor({
       vectors,
       view,
       size,
-      layers,
+      layers: drawnLayers,
+      linesOnly: live,
+      riversPainted: live,
+      streets: live && streets,
       society: societyShown,
       provinceVectors,
       capitals,
@@ -1060,14 +1214,18 @@ function WorldEditor({
       selectedRoad: selected?.kind === "road" ? selected.id : null,
       draft: tool === "rota" ? draft : null,
       highlight,
+      hover: hoverArea,
+      hits: (areaHits.current = []),
       brush:
         painterTool && brushAt ? { ...brushAt, r: brush * CPD, core: BRUSH_CORE * hard } : null,
-      furniture: true,
+      furniture: !deep,
       compassY: showMini ? 238 : 100,
       single: true,
       detail: detailShown,
       style: mode,
+      towns: layers.cidades,
     });
+    if (layers.cidades) drawCities(ctx, view, size, cityLook, true);
     if (tool === "medir" && measure.length) drawMeasure(ctx, measure, view);
   }, [
     hard,
@@ -1079,13 +1237,20 @@ function WorldEditor({
     vectors,
     view,
     size,
-    layers,
+    drawnLayers,
+    live,
+    streets,
+    deep,
+    drawCities,
+    layers.cidades,
+    cityLook,
     shown,
     capitals,
     selected,
     derived,
     meta,
     highlight,
+    hoverArea,
     painterTool,
     brushAt,
     brush,
@@ -1112,23 +1277,50 @@ function WorldEditor({
     c.height = h;
     const ctx = c.getContext("2d")!;
     if (visible) ctx.setTransform(k.view, 0, 0, k.view, 0, 0);
+    const outView = visible ? view : { s: k.planet, x: 0, y: 0 };
+    const outSize = visible ? size : { w, h };
+    const outLayers = {
+      ...(visible ? drawnLayers : layers),
+      ...(visible && deep ? {} : opt.layers),
+    };
+    const terrain = live
+      ? renderFlat(
+          planet.result!,
+          outView,
+          outSize,
+          { w, h },
+          {
+            streets,
+            rivers: outLayers.rios,
+            towns,
+            townFade: patchAlpha(outView.s),
+          },
+        )
+      : null;
+    if (terrain) ctx.drawImage(terrain, 0, 0, outSize.w, outSize.h);
     drawWorld(ctx, {
       map,
       derived,
       base: sharp,
+      linesOnly: !!terrain,
+      riversPainted: !!terrain,
+      streets: !!terrain && streets,
       vectors,
-      view: visible ? view : { s: k.planet, x: 0, y: 0 },
-      size: visible ? size : { w, h },
-      layers: { ...layers, ...opt.layers },
+      view: outView,
+      size: outSize,
+      layers: outLayers,
       society: societyShown,
       provinceVectors,
       capitals,
       meta,
       style: mode,
-      furniture: opt.furniture,
+      furniture: opt.furniture && !(visible && deep),
       single: visible,
+      zoomLevel: visible ? view.s / fitScale(size) : undefined,
+      towns: visible && layers.cidades,
       detail: visible ? detailShown : undefined,
     });
+    if (visible && layers.cidades) drawCities(ctx, outView, outSize, cityLook, opt.furniture);
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
     if (blob) await savePng(blob, `${map.name || "Mapa"}.png`);
   };
@@ -1256,7 +1448,8 @@ function WorldEditor({
       }
       if (e.key === "Escape") {
         // Esc: cancela o "pôr no mapa", fecha a janela da cidade, volta a Mover.
-        if (placing) setPlacing(null);
+        if (place) setPlace(null);
+        else if (placing) setPlacing(null);
         else if (selected) setSelected(null);
         else setTool("mover");
         return;
@@ -1289,18 +1482,29 @@ function WorldEditor({
     return [((x % COLS) + COLS) % COLS, (e.clientY - r.top - view.y) / view.s] as const;
   };
   /** Marcador sob o clique (só com a camada ligada). */
+  /** Com as ruas na tela, o resto do mapa fica coberto e não se clica. */
+  const covered = cityAlpha(view.s) > 0.5;
+  /** Zoom em relação ao planeta inteiro: de longe não há ícones para clicar. */
+  const level = view.s / fitScale(size);
   const markerAt = (x: number, y: number) =>
-    layers.marcadores
-      ? society.markers.find((m) => Math.hypot(dCol(m.x, x), m.y - y) * view.s < 10)
+    layers.marcadores && !covered
+      ? society.markers.find(
+          (m) =>
+            level >= (m.type === "maravilha" ? ICONS_FROM : MARKERS_FROM) &&
+            Math.hypot(dCol(m.x, x), m.y - y) * view.s < 10,
+        )
       : undefined;
   const burgAt = (x: number, y: number) =>
     map.burgs.find((b) => Math.hypot(dCol(b.x, x), b.y - y) * view.s < 9);
+  /** A cidade sob o mouse, se o ponto dela está na tela. */
+  const dotAt = (x: number, y: number) => (level >= ICONS_FROM ? burgAt(x, y) : undefined);
   const near = (pts: [number, number][], x: number, y: number) =>
     Math.min(...[-COLS, 0, COLS].map((k) => distToPolyline([x + k, y], pts))) * view.s < 7;
-  const routeAt = (x: number, y: number) => vectors.routes.find((r) => near(r.points, x, y));
+  const routeAt = (x: number, y: number) =>
+    covered ? undefined : vectors.routes.find((r) => near(r.points, x, y));
   /** Estrada gerada (rodovia ou estrada) sob o clique: só quando o traço aparece bem. */
   const roadAt = (x: number, y: number) =>
-    view.s * CPD > 2 && layers.estradas
+    !covered && view.s * CPD > 2 && layers.estradas
       ? vectors.namedRoads.find((r) => near(r.points, x, y))
       : undefined;
 
@@ -1428,6 +1632,7 @@ function WorldEditor({
 
   const onDown = (e: PointerEvent) => {
     stopAnim();
+    setPlace(null);
     if (e.pointerType === "touch" && !globePt.current) {
       touches.current.set(e.pointerId, [e.clientX, e.clientY]);
       if (touches.current.size >= 2) {
@@ -1447,14 +1652,15 @@ function WorldEditor({
     const [x, y] = toMap(e);
     if (tool === "mover") {
       const m = markerAt(x, y);
-      const b = m ? undefined : burgAt(x, y);
+      const b = m ? undefined : dotAt(x, y);
       drag.current = {
         x: e.clientX,
         y: e.clientY,
         vx: view.x,
         vy: view.y,
         moved: false,
-        burg: b?.id,
+        // com as ruas na tela, arrastar passeia por elas em vez de mudar a cidade
+        burg: covered ? undefined : b?.id,
         marker: m?.key,
       };
     } else if (tool === "marcador") {
@@ -1573,14 +1779,30 @@ function WorldEditor({
     const pc = pinch.current;
     if (pc && touches.current.size >= 2) {
       const p = pinchState();
-      const s = Math.max(fitScale(size), Math.min(40, (pc.s0 * p.d) / pc.d0));
+      const now = viewRef.current;
+      const { s } = zoomStep({
+        view: now,
+        factor: (pc.s0 * p.d) / pc.d0 / now.s,
+        mx: p.cx,
+        my: p.cy,
+        burgs: map.burgs.map(cityCenter),
+        min: fitScale(size),
+        max: MAX_S,
+      });
       setViewT(clampView({ s, x: p.cx - pc.mx * s, y: p.cy - pc.my * s }, size));
       return;
     }
     const [x, y] = toMap(e);
     setHover(hoverText(x, y));
+    const at = canvas.current!.getBoundingClientRect();
+    const area =
+      drag.current || painterTool
+        ? null
+        : areaAt(areaHits.current, e.clientX - at.left, e.clientY - at.top);
+    if ((area && areaKey(area)) !== overKey) setOver(area);
     if (tool === "mover" && !drag.current)
-      canvas.current!.style.cursor = markerAt(x, y) || burgAt(x, y) ? "pointer" : "";
+      canvas.current!.style.cursor =
+        markerAt(x, y) || dotAt(x, y) || (layers.cidades && pickPlace(x, y)) ? "pointer" : "";
     const d = drag.current;
     if (d) {
       if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
@@ -1674,10 +1896,12 @@ function WorldEditor({
           setSelected({ kind: "marker", id: mk.key });
           return;
         }
-        const b = burgAt(x, y);
+        const inTown = layers.cidades ? pickPlace(x, y) : null;
+        if (inTown) return setPlace(inTown);
+        const b = dotAt(x, y);
         const route = b ? undefined : routeAt(x, y);
         const road = b || route ? undefined : roadAt(x, y);
-        const named = b || route || road ? undefined : nameAt(x, y);
+        const named = b || route || road || covered ? undefined : nameAt(x, y);
         if (b) setSelected({ kind: "burg", id: b.id });
         else if (route) setSelected({ kind: "route", id: route.id });
         else if (road) setSelected({ kind: "road", id: road.name });
@@ -1716,7 +1940,19 @@ function WorldEditor({
     const dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     const f = Math.exp(-Math.max(-160, Math.min(160, dy)) * (e.ctrlKey ? 0.01 : 0.0024));
     const running = anim.current?.kind === "roda";
-    w.target = Math.max(fitScale(size), Math.min(MAX_S, (running ? w.target : view.s) * f));
+    const now = viewRef.current;
+    const next = zoomStep({
+      view: now,
+      factor: ((running ? w.target : now.s) * f) / now.s,
+      mx: w.mx,
+      my: w.my,
+      burgs: map.burgs.map(cityCenter),
+      min: fitScale(size),
+      max: MAX_S,
+    });
+    w.target = next.s;
+    w.mx = next.mx;
+    w.my = next.my;
     if (running) return;
     stopAnim();
     let cur = viewRef.current;
@@ -1743,8 +1979,16 @@ function WorldEditor({
   }, []);
   /** Botões + e −: aproxima ou afasta do centro, com animação. */
   const zoomAt = (f: number) => {
-    const s = Math.max(fitScale(size), Math.min(MAX_S, view.s * f));
-    flyTo((size.w / 2 - view.x) / view.s, (size.h / 2 - view.y) / view.s, s, 320);
+    const next = zoomStep({
+      view,
+      factor: f,
+      mx: size.w / 2,
+      my: size.h / 2,
+      burgs: map.burgs.map(cityCenter),
+      min: fitScale(size),
+      max: MAX_S,
+    });
+    flyTo((next.mx - view.x) / view.s, (next.my - view.y) / view.s, next.s, 320);
   };
   const fit = () => flyTo(COLS / 2, ROWS / 2, fitScale(size), 500);
   /** Busca "Ir até…" do mapa plano. */
@@ -1752,7 +1996,7 @@ function WorldEditor({
   const goTo = (label: string) => {
     const pl = globePlaces.find((q) => q.label.toLowerCase() === label.trim().toLowerCase());
     if (!pl) return;
-    const s = Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5));
+    const s = Math.min(MAX_S, Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5)));
     flyTo(pl.x, pl.y, s);
   };
 
@@ -1886,6 +2130,21 @@ function WorldEditor({
   };
   const updateBurg = (id: string, patch: Partial<Burg>) =>
     commit({ ...map, burgs: map.burgs.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+  /** Cria a ficha da casa ou da rua clicada (ou abre a que já existe). */
+  const notePlace = async ({ place, burg }: PickedPlace) => {
+    const old = session.project.notes.find((n) => n.title === place.title);
+    if (old) return openNote(old.id);
+    const id = await useApp.getState().createNote("lugares", place.title);
+    if (!id) return;
+    const inside = session.project.notes.some((n) => n.id === burg.noteId) ? burg.noteId : "";
+    await useApp.getState().change((p) =>
+      setNoteFields(p, id, {
+        tipo: place.tipo,
+        descricao: place.description,
+        ...(inside && { regiao: inside }),
+      }),
+    );
+  };
   const openNote = (id: string) => {
     useWorldNav.getState().setOpenId(id);
     setView("world");
@@ -1896,6 +2155,7 @@ function WorldEditor({
       <div className="wm-canvas" ref={wrap}>
         {globe && (
           <GlobeView
+            drawCities={layers.cidades ? drawGlobeCities : undefined}
             map={map}
             derived={derived}
             base={sharp}
@@ -1935,6 +2195,9 @@ function WorldEditor({
             onHover={(x, y) => setHover(hoverText(x, y))}
             onPick={(x, y) => {
               const b = map.burgs.find((q) => q.x === x && q.y === y);
+              const inTown = layers.cidades ? pickPlace(x, y) : null;
+              if (inTown) return setPlace(inTown);
+              setPlace(null);
               if (b) return setSelected({ kind: "burg", id: b.id });
               const o = derived.owner[cellOf(x, y)]!;
               setSelected(
@@ -1961,6 +2224,28 @@ function WorldEditor({
               else if (e.key === "Escape") setNameEdit(null);
             }}
           />
+        )}
+        {place && (
+          <div className="wm-place" role="dialog" aria-label={place.place.title}>
+            <div>
+              <strong>{place.place.title}</strong>
+              <span>{place.place.description}</span>
+            </div>
+            <button type="button" className="btn sm" onClick={() => void notePlace(place)}>
+              <Icon name="file" size={14} />{" "}
+              {session.project.notes.some((n) => n.title === place.place.title)
+                ? "Abrir ficha"
+                : "Criar ficha"}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Fechar"
+              onClick={() => setPlace(null)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
         )}
         {!poles && <MapLegend mode={mode} />}
         {alt === "polos" && !globe && (
@@ -2061,6 +2346,13 @@ function WorldEditor({
           </button>
         </div>
         <canvas
+          ref={flatCanvas}
+          className="wm-flat"
+          hidden={globe || poles || alt === "atlas" || !live}
+          style={{ width: size.w, height: size.h }}
+          aria-hidden="true"
+        />
+        <canvas
           ref={canvas}
           hidden={globe || poles}
           className={"tool-" + tool}
@@ -2069,9 +2361,44 @@ function WorldEditor({
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onCancel}
-          onPointerLeave={() => setHover("")}
+          onPointerLeave={() => {
+            setHover("");
+            setOver(null);
+          }}
           onWheel={onWheel}
         />
+        {/* No Satélite, a versão simples (provisória) não chega a aparecer. */}
+        {!globe && !poles && alt !== "atlas" && mode === "satelite" && !live && sharp === base && (
+          <MapLoading>{gpu ? "Preparando o planeta…" : "Desenhando o mapa…"}</MapLoading>
+        )}
+        {!globe && !poles && alt !== "atlas" && gpu && planet.preparing && sharp !== base && (
+          <p className="globe-edit-hint" role="status">
+            Atualizando o planeta…
+          </p>
+        )}
+        {!globe && !poles && alt !== "atlas" && planetSupported() && (
+          <div className="wm-look segmented wide" role="radiogroup" aria-label="Visual do mapa">
+            {(
+              [
+                [false, "Satélite"],
+                [true, "Mapa"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={mode === "satelite" && streets === value}
+                onClick={() => {
+                  setMode("satelite");
+                  setStreets(value);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {!poles && tool === "terreno" && (
           <div className="wm-terrain" role="toolbar" aria-label="Editar terreno">
             <h3>Editar terreno</h3>
@@ -2278,10 +2605,11 @@ function WorldEditor({
             view={view}
             size={size}
             onJump={(x, y, animate) => {
-              if (animate) flyTo(x, y, view.s, 380);
+              const s = Math.min(MAX_S, view.s);
+              if (animate) flyTo(x, y, s, 380);
               else {
                 stopAnim();
-                setViewT({ s: view.s, x: size.w / 2 - x * view.s, y: size.h / 2 - y * view.s });
+                setViewT({ s, x: size.w / 2 - x * s, y: size.h / 2 - y * s });
               }
             }}
           />
@@ -2289,7 +2617,7 @@ function WorldEditor({
         {!globe && !poles && (
           <div className="wm-zoom">
             <span className="wm-zoom-level" title="100% = o planeta inteiro">
-              {Math.round((view.s / fitScale(size)) * 100)}%
+              {deep ? "Ruas" : `${Math.round((view.s / fitScale(size)) * 100)}%`}
             </span>
             <button type="button" aria-label="Aproximar" onClick={() => zoomAt(1.4)}>
               +
@@ -2409,9 +2737,20 @@ function WorldEditor({
             derived={derived}
             cultures={map.cultures ?? []}
             economy={economy.cities.get(burg.id)}
+            wonder={wonderAt(society.markers, burg)}
             era={map.options.era ?? "fantasia"}
             attachments={session.attachments}
             onClose={() => setSelected(null)}
+            onStreets={
+              globe || poles
+                ? undefined
+                : () => {
+                    setSelected(null);
+                    const to = cityCenter(burg);
+                    // cidade grande pede a vista de mais longe para caber
+                    flyTo(to.x, to.y, 1800 / cityScale(burg), 1400);
+                  }
+            }
             onRename={(name) => {
               // Ligada a um lugar: renomeia a ficha, e o mapa acompanha.
               if (burg.noteId && session.project.notes.some((n) => n.id === burg.noteId))
@@ -3118,7 +3457,10 @@ function WorldEditor({
                                   flyTo(
                                     t.x,
                                     t.y,
-                                    Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5)),
+                                    Math.min(
+                                      MAX_S,
+                                      Math.max(view.s, Math.min(14 / CPD, fitScale(size) * 5)),
+                                    ),
                                   )
                                 }
                               >

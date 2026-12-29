@@ -18,6 +18,7 @@ import { PlaceMap } from "../world/PlaceMap";
 import { EmblemArt } from "../world/EmblemArt";
 import { Icon } from "../common/Icon";
 import { Select } from "../common/Select";
+import type { Wonder } from "../../world/buildingModels";
 import { money, SECTOR_COLORS, SECTORS, sectorLabel, type CityEconomy } from "../../world/economy";
 import { useAttachmentImage } from "../world/NoteProfile";
 
@@ -36,9 +37,11 @@ export function BurgDialog({
   derived,
   cultures,
   economy,
+  wonder,
   era = "fantasia",
   attachments,
   onClose,
+  onStreets,
   onRename,
   onCapital,
   onDelete,
@@ -54,9 +57,13 @@ export function BurgDialog({
   cultures?: { name: string }[];
   /** Economia da cidade (vocação, setores, produtos, renda). */
   economy?: CityEconomy;
+  /** Maravilha do mundo erguida aqui. */
+  wonder?: Wonder;
   era?: Era;
   attachments: string[];
   onClose(): void;
+  /** Aproxima o mapa até as ruas da cidade (só no mapa plano). */
+  onStreets?(): void;
   onRename(name: string): void;
   onCapital(on: boolean): void;
   onDelete(): void;
@@ -69,7 +76,11 @@ export function BurgDialog({
     () => settlementInfo(burg, capital, heights, derived, noteFields ?? {}, cultures),
     [burg, capital, heights, derived, noteFields, cultures],
   );
-  const preview = useMemo(() => generateVillage(info.preview), [info.preview]);
+  const sector = economy?.main;
+  const preview = useMemo(() => {
+    const geo = info.preview.geo && { ...info.preview.geo, sector, wonder };
+    return generateVillage({ ...info.preview, geo });
+  }, [info.preview, sector, wonder]);
   const [pos, setPos] = useState({ x: 140, y: 12 });
   const [min, setMin] = useState(false);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -161,6 +172,11 @@ export function BurgDialog({
       </header>
       {!min && (
         <div className="burg-body">
+          {onStreets && (
+            <button type="button" className="btn ghost sm" onClick={onStreets}>
+              Ver as ruas no mapa
+            </button>
+          )}
           <div className="burg-top">
             <div className="burg-emblem">
               {customOk ? (

@@ -16,3 +16,9 @@ export function planetCamera(lon: number, lat: number): { f: Vec3; r: Vec3; u: V
   const u: Vec3 = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
   return { f, r, u };
 }
+
+/** Quanto de nuvem mostrar: cheio no globo inteiro, nada de perto (para ver o chão). */
+export function cloudAmount(zoom: number): number {
+  const t = Math.max(0, Math.min(1, (zoom - 0.5) / 0.65));
+  return 1 - t * t * (3 - 2 * t);
+}

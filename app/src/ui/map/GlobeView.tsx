@@ -13,10 +13,16 @@ import { polarCell, PX_HI } from "../../world/worldRender";
 import { drawWorld } from "./worldDraw";
 import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
+import { cloudAmount } from "./planet/camera";
+import { coveredByTown, DEEP_S, GLOBE_MAX_ZOOM, patchAlpha, townShown } from "./city/zoom";
+import { areaAlpha, areaAt, areaKey, type AreaHit } from "./areas";
+import { territory } from "../../world/territory";
+import { townData } from "./planet/towns";
+import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
 import { textOnPath } from "./mapText";
 import { GlobeCpu, type GlobeProps } from "./GlobeCpu";
-import { drawMarkerGlyph } from "./mapIcons";
+import { drawCityDot, drawMarkerGlyph, drawWonder } from "./mapIcons";
 import { MARKER_TYPES } from "../../world/society";
 import { FEATURE_KINDS } from "../../world/geography";
 
@@ -54,6 +60,9 @@ let maxTexture = 0;
 const DEG = Math.PI / 180;
 /** Zoom com que o globo abre: o planeta inteiro à vista. */
 const START_ZOOM = 0.42;
+/** Zoom (em relação ao inicial) em que chegam cidades e maravilhas, e os demais marcadores. */
+const ICONS_FROM = 1.35;
+const MARKERS_FROM = 1.9;
 const toLonLat = (x: number, y: number) =>
   [(x / COLS) * 2 * Math.PI - Math.PI, Math.PI / 2 - (y / ROWS) * Math.PI] as const;
 
@@ -306,6 +315,21 @@ export function GlobeView(p: GlobeProps) {
 }
 
 /** Lembra uma preferência do globo neste computador; sem escolha, vale `initial`. */
+const SUN_KEY = "talia.globo.sol";
+
+/** A posição do sol que ficou guardada (graus), ou null se nunca foi mexida. */
+function storedSun(): { lon: number; lat: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SUN_KEY) ?? "null") as { lon: number; lat: number };
+    return Number.isFinite(s?.lon) && Number.isFinite(s?.lat) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Graus em −180…180. */
+const wrapDegrees = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
 function useGlobeFlag(key: string, initial: boolean) {
   const [v, setV] = useState(() => {
     try {
@@ -350,14 +374,32 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   if (p.dirty && !painting) setPainting(true);
   else if (!p.busy && !p.dirty && painting) setPainting(false);
   const planet = usePlanet(p.map, p.derived, satellite && !painting && planetSupported(), !!p.busy);
+  // Mundo recém-gerado: enquanto o primeiro planeta não sai, um aviso no lugar do
+  // globo comum (em um mundo já mostrado, ele segue na tela enquanto se refaz).
+  const [shownSeed, setShownSeed] = useState<number | null>(null);
+  const seed = p.map.options.seed;
+  if (planet.result && shownSeed !== seed) setShownSeed(seed);
+  const covering = planet.preparing && !painting && shownSeed !== seed;
   /** O quadro está saindo do planeta realista (e não do desenho comum). */
   const onPlanet = useRef(false);
   const [night, setNight] = useGlobeFlag("talia.globo.noite", false);
   const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", satellite);
   const [refLines, setRefLines] = useGlobeFlag("talia.globo.linhas", false);
   const [query, setQuery] = useState("");
-  /** Longitude do sol no modo dia e noite (fica parada no planeta). */
-  const sunLon = useRef(-0.9);
+  /** Sol no modo dia e noite: parado no planeta, onde foi deixado nos controles. */
+  const [sun, setSun] = useState(storedSun);
+  const sunLon = useRef((sun?.lon ?? -52) * DEG);
+  const sunLat = useRef((sun?.lat ?? 12) * DEG);
+  /** Muda o sol (graus), guarda e redesenha. */
+  const moveSun = (lon: number, lat: number) => {
+    sunLon.current = lon * DEG;
+    sunLat.current = lat * DEG;
+    setSun({ lon, lat });
+    localStorage.setItem(SUN_KEY, JSON.stringify({ lon, lat }));
+    request();
+  };
+  /** Onde o sol está, em graus, para os controles. */
+  const sunDegrees = () => sun ?? { lon: Math.round(wrapDegrees(sunLon.current / DEG)), lat: 12 };
   /** Ao ligar a noite, o sol vai para trás: a noite aparece na hora. */
   const nightSun = () => rot.current.lon - (satellite ? 2.15 : 0.9);
   const drag = useRef<{
@@ -374,8 +416,16 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   const cursor = useRef<{ x: number; y: number } | null>(null);
   const shownLabels = useRef(new Set<string>());
   const labelHits = useRef<LabelHit[]>([]);
+  // nomes de estados e cidades na tela, e o território do que está sob o mouse
+  const areaHits = useRef<AreaHit[]>([]);
+  const over = useRef<{ key: string; cells: Uint8Array } | null>(null);
   /** Relógio das nuvens (ms), andado pelo requestAnimationFrame. */
   const clock = useRef(0);
+  /** As cidades, no formato do shader do planeta. */
+  const towns = useRef<Float32Array>(new Float32Array(0));
+  useEffect(() => {
+    towns.current = townData(p.map.burgs, p.capitals, (id) => p.meta.get(id)?.population ?? 500);
+  }, [p.map.burgs, p.capitals, p.meta, p.derived.era]);
   // Último p (as funções de desenho são chamadas fora do render).
   const props = useRef(p);
   useEffect(() => {
@@ -543,6 +593,23 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       R * (Math.cos(r.lat) * Math.sin(lat) - Math.sin(r.lat) * Math.cos(lat) * Math.cos(dl));
     return { x: cx + x, y: cy - y, depth: cosc };
   };
+  /** O território destacado, amostrado na esfera a cada poucos pixels. */
+  const drawArea = (ctx: CanvasRenderingContext2D, cells: Uint8Array, w: number, h: number) => {
+    const step = 2;
+    const c = document.createElement("canvas");
+    c.width = Math.ceil(w / step);
+    c.height = Math.ceil(h / step);
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(c.width, c.height);
+    for (let y = 0; y < c.height; y++)
+      for (let x = 0; x < c.width; x++) {
+        const at = unproject((x + 0.5) * step, (y + 0.5) * step);
+        const alpha = at ? areaAlpha(cells, at[0], at[1]) : 0;
+        if (alpha) img.data.set([255, 245, 215, alpha], (y * c.width + x) * 4);
+      }
+    g.putImageData(img, 0, 0);
+    ctx.drawImage(c, 0, 0, c.width * step, c.height * step);
+  };
   const unproject = (sx: number, sy: number) => {
     const { R, cx, cy } = geom();
     const r = rot.current;
@@ -598,13 +665,15 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         lat: rot.current.lat,
         radius: Math.min(w, h) * zoom * dpr,
         sun: f.night
-          ? { lon: sunLon.current, lat: 12 * DEG }
+          ? { lon: sunLon.current, lat: sunLat.current }
           : { lon: rot.current.lon - 0.75, lat: 14 * DEG },
         // de perto as nuvens rareiam, para ver o chão
-        clouds: f.clouds ? Math.max(0.08, Math.min(1, (START_ZOOM / zoom) ** 1.6)) : 0,
+        clouds: f.clouds ? cloudAmount(zoom) : 0,
         cloudTurn: clock.current / 500_000,
         rivers: props.current.layers.rios,
         grid: !!props.current.layers.grade,
+        towns: props.current.layers.cidades ? towns.current : undefined,
+        townFade: patchAlpha((Math.min(w, h) * zoom * DEG * 360) / COLS),
       });
       drawOverlay(o.getContext("2d")!, dpr, w, h);
       drawScale(Math.min(w, h) * zoom);
@@ -617,7 +686,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     gl.uniform1f(g.lat0, rot.current.lat);
     gl.uniform1f(g.night, f.night ? 1 : 0);
     const sl = sunLon.current;
-    const sLat = 12 * DEG;
+    const sLat = sunLat.current;
     gl.uniform3f(
       g.sun,
       Math.cos(sLat) * Math.cos(sl),
@@ -625,7 +694,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       Math.sin(sLat),
     );
     gl.uniform1f(g.clouds, f.clouds ? 1 : 0);
-    gl.uniform1f(g.cloudFade, Math.max(0, Math.min(1, 1.6 - rot.current.zoom * 0.55)));
+    gl.uniform1f(g.cloudFade, cloudAmount(rot.current.zoom));
     gl.uniform1f(g.time, clock.current / 1000);
     gl.uniform1f(g.photo, props.current.style === "satelite" ? 1 : 0);
     // Longe, a textura comum (a nítida, reduzida, chiaria); de perto, a nítida.
@@ -681,6 +750,37 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const placed: [number, number, number, number][] = [];
     const shown = new Set<string>();
     const hits: LabelHit[] = [];
+    const pxPerCell = (Math.min(w, h) * zoom * DEG * 360) / COLS;
+    const streets = pxPerCell > DEEP_S && !!q.drawCities && onPlanet.current;
+    if (scaleEl.current) scaleEl.current.style.visibility = streets ? "hidden" : "visible";
+    const cities = () => {
+      if (!q.drawCities || !onPlanet.current) return;
+      const sun = { lon: sunLon.current, lat: sunLat.current };
+      q.drawCities(ctx, {
+        project,
+        pxPerCell,
+        size: { w, h },
+        daylight: (lon, lat) => {
+          if (!f.night) return 1;
+          const up =
+            Math.sin(lat) * Math.sin(sun.lat) +
+            Math.cos(lat) * Math.cos(sun.lat) * Math.cos(lon - sun.lon);
+          return Math.max(0, Math.min(1, (up + 0.1) / 0.3));
+        },
+      });
+    };
+    // o desenho das ruas entra antes de os nomes do mundo saírem
+    cities();
+    /** Marcador que o desenho de uma cidade já cobre. */
+    const covered = (m: { x: number; y: number }) =>
+      !!q.drawCities && onPlanet.current && coveredByTown(m, q.map.burgs, pxPerCell);
+    const areas: AreaHit[] = [];
+    areaHits.current = areas;
+    if (streets) {
+      shownLabels.current = shown;
+      labelHits.current = hits;
+      return;
+    }
     const free = (x: number, y: number, bw: number, bh: number) =>
       !placed.some(([a, b, c, d]) => x < c && x + bw > a && y < d && y + bh > b);
     /** Linha em células → na tela (null se algum ponto está atrás ou na borda). */
@@ -697,10 +797,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     };
     /** Pixels de tela por grau, no centro (o "zoom" comparável ao do mapa plano). */
     const ppd = Math.min(w, h) * zoom * DEG;
-    // Níveis de detalhe, como no mapa plano: no zoom inicial, só os estados.
+    // Níveis de detalhe, como no mapa plano: no zoom inicial, nada escrito.
     const rel = zoom / START_ZOOM;
-    const L1 = rel >= 1.35;
-    const L2 = rel >= 1.9;
+    const L1 = rel >= ICONS_FROM;
+    const L2 = rel >= MARKERS_FROM;
     const L3 = rel >= 2.6;
     // Latitude e longitude (a cada 30°).
     const line = (pts: [number, number][], dash: number[] = []) => {
@@ -771,8 +871,9 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         }
       }
     }
+    if (over.current) drawArea(ctx, over.current.cells, w, h);
     ctx.textBaseline = "middle";
-    if (q.layers.rotulos) {
+    if (q.layers.rotulos && L1) {
       ctx.textAlign = "center";
       q.map.states.forEach((s, k) => {
         const l = q.vectors.labels[k];
@@ -780,7 +881,13 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         const pt = project(...toLonLat(l.x, l.y));
         if (!pt || pt.depth < 0.25) return;
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.25) * 3);
-        const fs = Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2);
+        // com o zoom o nome não passa de um título
+        const fs = Math.min(34, Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2));
+        /** As caixas que este nome ocupar passam a apontar para o estado. */
+        const from = placed.length;
+        const note = () => {
+          for (const box of placed.slice(from)) areas.push({ of: { state: k }, box });
+        };
         // Curvo ao longo do território (acompanhando a esfera), quando couber.
         const path = l.path && !photo ? onScreen(l.path, 0.25) : null;
         if (
@@ -794,7 +901,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
             placed,
           })
         )
-          return;
+          return note();
         // Reto no centro; sem lugar livre (outro nome ali), um pouco menor.
         let size = fs;
         ctx.font = `600 ${size}px ${face}`;
@@ -812,39 +919,37 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         ctx.strokeText(text, pt.x, pt.y);
         ctx.fillStyle = photo ? "#ffffff" : "#f4ecdc";
         ctx.fillText(text, pt.x, pt.y);
+        note();
       });
       ctx.globalAlpha = 1;
     }
-    if (q.layers.cidades && L1) {
+    if (q.layers.cidades) {
       const prevCities = shownLabels.current;
       const burgs = [...q.map.burgs].sort(
         (a, b) => +prevCities.has("c:" + b.id) - +prevCities.has("c:" + a.id),
       );
       for (const b of burgs) {
+        // com a cidade desenhada na tela, o ponto e o nome são dela
+        if (q.drawCities && onPlanet.current && townShown(pxPerCell)) break;
         const pt = project(...toLonLat(b.x, b.y));
         if (!pt || pt.depth < 0.08) continue;
         const cap = q.capitals.has(b.id);
         const sel = q.selectedBurg === b.id;
-        if (!cap && !sel && !L2) continue;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, cap ? 4 : 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = cap ? "#2b2a26" : "#fffaf0";
-        ctx.fill();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = cap ? "#fffaf0" : "#2b2a26";
-        ctx.stroke();
-        if (sel) {
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
-          ctx.strokeStyle = "#e0a52c";
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-        }
+        // de longe, nenhum ícone
+        if (!L1 && !sel) continue;
+        drawCityDot(ctx, pt.x, pt.y, {
+          capital: cap,
+          population: q.meta.get(b.id)?.population ?? 500,
+          selected: sel,
+          scale: zoom > 1.2 ? 0.95 : 0.75,
+        });
+        areas.push({ of: { burg: b.id }, box: [pt.x - 8, pt.y - 8, pt.x + 8, pt.y + 8] });
         if (q.layers.rotulos && (cap || sel || (L3 && zoom > 0.9)) && pt.depth > 0.3) {
           ctx.font = `${cap ? "700 12.5px" : "500 11px"} ${face}`;
           const tw = ctx.measureText(b.name).width;
           if (!cap && !sel && !free(pt.x + 7, pt.y - 13, tw, 14)) continue;
           placed.push([pt.x + 7, pt.y - 13, pt.x + 7 + tw, pt.y + 1]);
+          areas.push({ of: { burg: b.id }, box: [pt.x + 7, pt.y - 13, pt.x + 7 + tw, pt.y + 1] });
           shown.add("c:" + b.id);
           ctx.textAlign = "left";
           ctx.lineWidth = 3;
@@ -855,13 +960,21 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         }
       }
     }
+    // As maravilhas chegam junto com as cidades.
+    if (q.layers.marcadores && q.markers && L1)
+      for (const m of q.markers) {
+        if (m.type !== "maravilha" || covered(m)) continue;
+        const pt = project(...toLonLat(m.x, m.y));
+        if (!pt || pt.depth < 0.2) continue;
+        drawWonder(ctx, pt.x, pt.y);
+      }
     if (q.layers.marcadores && q.markers && L2) {
       // Marcadores com o mesmo ícone do mapa plano; somem perto da borda do disco.
       const r = zoom > 1.2 ? 8 : zoom > 0.7 ? 6.5 : 5;
       ctx.textAlign = "center";
       for (const m of q.markers) {
         const pt = project(...toLonLat(m.x, m.y));
-        if (!pt || pt.depth < 0.15) continue;
+        if (!pt || pt.depth < 0.15 || m.type === "maravilha" || covered(m)) continue;
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.15) * 4);
         drawMarkerGlyph(ctx, m, pt.x, pt.y, r, MARKER_TYPES[m.type].icon);
         placed.push([pt.x - r, pt.y - r, pt.x + r, pt.y + r]);
@@ -1363,7 +1476,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       return;
     }
     glRef.current = g;
-    sunLon.current = nightSun();
+    if (!sun) sunLon.current = nightSun();
     const el = wrap.current!;
     const ro = new ResizeObserver(() => {
       size.current = { w: el.clientWidth, h: el.clientHeight };
@@ -1628,7 +1741,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       if (touches.current.size >= 2) {
         const t = twoFingers();
         const { R } = geom();
-        rot.current.zoom = Math.max(0.25, Math.min(6, (pc.z0 * t.d) / pc.d0));
+        rot.current.zoom = Math.max(0.25, Math.min(maxZoom(), (pc.z0 * t.d) / pc.d0));
         rot.current.lon = pc.lon - (t.mx - pc.mx) / R;
         rot.current.lat = Math.max(-85 * DEG, Math.min(85 * DEG, pc.lat + (t.my - pc.my) / R));
         request();
@@ -1654,6 +1767,15 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       request();
       return;
     }
+    const area = d || editing ? null : areaAt(areaHits.current, l.x, l.y);
+    const key = area ? areaKey(area) : null;
+    if (key !== (over.current?.key ?? null)) {
+      over.current = area && {
+        key: areaKey(area),
+        cells: territory(p.derived.owner, p.map.burgs, area),
+      };
+      request();
+    }
     const cell = unproject(l.x, l.y);
     if (d?.edit && cell) p.onEdit?.("move", cell[0], cell[1], e);
     if (editing) request();
@@ -1661,6 +1783,9 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const q = props.current;
     if (q.layers.marcadores && q.markers) {
       for (const m of q.markers) {
+        // de longe o marcador não está na tela
+        const from = m.type === "maravilha" ? ICONS_FROM : MARKERS_FROM;
+        if (rot.current.zoom / START_ZOOM < from) continue;
         const s = project(...toLonLat(m.x, m.y));
         if (s && Math.hypot(s.x - l.x, s.y - l.y) < 9) {
           p.onHover(m.x, m.y);
@@ -1706,21 +1831,30 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         const dist = Math.hypot(q.x - l.x, q.y - l.y);
         if (dist < 9 && (!best || dist < best.d)) best = { x: b.x, y: b.y, d: dist };
       }
-      if (best) return p.onPick(best.x, best.y);
+      // com as ruas na tela, o clique é na casa ou na rua, não no ponto da cidade
+      const pxPerCell =
+        (Math.min(size.current.w, size.current.h) * rot.current.zoom * DEG * 360) / COLS;
+      const dots = rot.current.zoom / START_ZOOM >= ICONS_FROM;
+      if (best && dots && pxPerCell <= DEEP_S) return p.onPick(best.x, best.y);
       const cell = unproject(l.x, l.y);
       if (cell) p.onPick(cell[0], cell[1]);
     }
   };
+  /** Só o planeta realista aguenta chegar até as ruas. */
+  const maxZoom = () => (onPlanet.current ? GLOBE_MAX_ZOOM : 6);
   const zoom = (f: number) => {
-    rot.current.zoom = Math.max(0.25, Math.min(6, rot.current.zoom * f));
+    rot.current.zoom = Math.max(0.25, Math.min(maxZoom(), rot.current.zoom * f));
     request();
   };
-  const onWheel = (e: WheelEvent) => zoom(e.deltaY > 0 ? 0.9 : 1.1);
+  const onWheel = (e: WheelEvent) => {
+    const step = rot.current.zoom > 3 ? 1.2 : 1.1;
+    zoom(e.deltaY > 0 ? 1 / step : step);
+  };
   const onDouble = (e: MouseEvent) => {
     if (editing) return;
     const l = local(e);
     const cell = unproject(l.x, l.y);
-    if (cell) flyTo(cell[0], cell[1], Math.min(6, rot.current.zoom * 1.8));
+    if (cell) flyTo(cell[0], cell[1], Math.min(maxZoom(), rot.current.zoom * 1.8));
   };
 
   /** Imagem do globo como está na tela (esfera + nomes), em PNG. */
@@ -1768,6 +1902,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         onPointerCancel={onUp}
         onPointerLeave={() => {
           cursor.current = null;
+          if (over.current) {
+            over.current = null;
+            request();
+          }
           p.onHover(null, null);
           if (editing) request();
         }}
@@ -1809,20 +1947,45 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
           direito) gira o planeta.
         </p>
       )}
-      {planet.preparing && !editing && (
+      {covering && <MapLoading>Preparando o planeta…</MapLoading>}
+      {planet.preparing && !covering && !editing && (
         <p className="globe-edit-hint" role="status">
-          Preparando o planeta realista…
+          Atualizando o planeta…
         </p>
       )}
       <div className="globe-scale" ref={scaleEl} aria-label="Escala no centro do globo">
         <span className="globe-scale-bar" />
         <span className="globe-scale-label" />
       </div>
+      {night && (
+        <div className="globe-sun" role="group" aria-label="Posição do sol">
+          <label>
+            Sol: leste e oeste
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              value={sunDegrees().lon}
+              onChange={(e) => moveSun(Number(e.target.value), sunLat.current / DEG)}
+            />
+          </label>
+          <label>
+            Sol: norte e sul (estação)
+            <input
+              type="range"
+              min={-23}
+              max={23}
+              value={sunDegrees().lat}
+              onChange={(e) => moveSun(wrapDegrees(sunLon.current / DEG), Number(e.target.value))}
+            />
+          </label>
+        </div>
+      )}
       <div className="globe-tools">
-        <button type="button" aria-label="Aproximar" onClick={() => zoom(1.25)}>
+        <button type="button" aria-label="Aproximar" onClick={() => zoom(1.35)}>
           +
         </button>
-        <button type="button" aria-label="Afastar" onClick={() => zoom(1 / 1.25)}>
+        <button type="button" aria-label="Afastar" onClick={() => zoom(1 / 1.35)}>
           −
         </button>
         <button
@@ -1837,14 +2000,19 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         <button
           type="button"
           aria-pressed={night}
-          title={night ? "Luz de frente (sem noite)" : "Dia e noite, com as luzes das cidades"}
+          title={
+            night
+              ? "Desligar o sol (tudo iluminado)"
+              : "Ligar o sol (dia e noite, com as luzes das cidades)"
+          }
           className={night ? "on" : ""}
           onClick={() => {
-            if (!night) sunLon.current = nightSun();
+            // sem posição escolhida, o sol vai para trás: a noite aparece na hora
+            if (!night && !sun) sunLon.current = nightSun();
             setNight(!night);
           }}
         >
-          ☾
+          ☀
         </button>
         <button
           type="button"

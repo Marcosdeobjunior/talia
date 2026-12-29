@@ -9852,6 +9852,36 @@ select option {
   color: var(--fg);
 }
 /* Trocar um nome direto no mapa: caixa sobre o nome clicado. */
+/* A casa ou a rua clicada numa cidade. */
+.wm-place {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.wm-place > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wm-place span {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.wm-place .btn {
+  flex: none;
+}
 .wm-name-edit {
   position: absolute;
   z-index: 30;
@@ -14561,4 +14591,73 @@ tr:hover .lx-actions .icon-btn,
 }
 .plot-radial:focus {
   outline: none;
+}
+
+/* Mundo novo ainda sendo desenhado: nada do desenho provisório aparece. */
+.wm-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #03060e;
+  color: #cfd9e6;
+  font-size: 13.5px;
+  pointer-events: none;
+}
+.wm-loading span {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #3c6ea5, #143052 55%, #060d1a 100%);
+  box-shadow: 0 0 24px rgba(96, 156, 230, 0.35);
+  animation: wm-loading-pulse 1.8s ease-in-out infinite;
+}
+@keyframes wm-loading-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wm-loading span {
+    animation: none;
+  }
+}
+
+/* O relevo da placa de vídeo, por baixo das linhas do mapa plano. */
+.wm-canvas canvas.wm-flat {
+  pointer-events: none;
+}
+.wm-look {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.globe-sun {
+  position: absolute;
+  right: 56px;
+  bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 210px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--fg);
+  font: 500 12px var(--font-ui);
+}
+.globe-sun label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.globe-sun input {
+  accent-color: var(--accent);
 }

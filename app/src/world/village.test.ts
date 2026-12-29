@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultMapOptions, generateVillage, parseMapOptions } from "./village";
+import { defaultMapOptions, generateVillage, parseMapOptions, type VillageGeo } from "./village";
+import { HOMES, type BuildingModel } from "./buildingModels";
 import { generateEmblem, parseEmblemOptions } from "./heraldry";
 import { insidePoly, overlaps } from "./geom";
 import { buildScene, walkable } from "../ui/world/StreetView";
@@ -129,5 +130,53 @@ describe("densidade e estilo", () => {
     expect(tents.buildings.filter((x) => x.roof === "tenda").length).toBeGreaterThan(
       tents.buildings.length / 2,
     );
+  });
+});
+
+describe("construções da cidade", () => {
+  const city = (extra: Partial<VillageGeo> = {}) =>
+    generateVillage({
+      ...defaultMapOptions(11),
+      size: "cidade",
+      plaza: true,
+      temple: true,
+      walls: true,
+      geo: { seed: 11, population: 12000, style: "temperado", ...extra },
+    });
+  const count = (m: ReturnType<typeof city>, id: BuildingModel) =>
+    m.buildings.filter((b) => b.model === id).length;
+
+  it("usa os 10 modelos de residência", () => {
+    expect(HOMES).toHaveLength(10);
+    const m = city();
+    for (const id of HOMES) expect(count(m, id), id).toBeGreaterThan(0);
+  });
+
+  it("tem uma prefeitura, comércios e outros prédios", () => {
+    const m = city();
+    expect(count(m, "prefeitura")).toBe(1);
+    for (const id of ["mercado", "escola", "hospital", "biblioteca", "quartel", "torre"] as const)
+      expect(count(m, id), id).toBe(1);
+    for (const id of ["loja", "padaria", "taverna", "ferraria"] as const)
+      expect(count(m, id), id).toBeGreaterThan(0);
+  });
+
+  it("prédios novos não se sobrepõem a nada", () => {
+    const bs = city().buildings;
+    for (let i = 0; i < bs.length; i++)
+      for (let j = i + 1; j < bs.length; j++)
+        expect(overlaps(bs[i]!.corners, bs[j]!.corners)).toBe(false);
+  });
+
+  it("povo nômade continua só em tendas", () => {
+    expect(city({ style: "nomade" }).buildings.every((b) => !b.model)).toBe(true);
+  });
+
+  it("vila pequena não tem hospital nem quartel", () => {
+    const m = generateVillage({
+      ...defaultMapOptions(3),
+      geo: { seed: 3, population: 400, style: "temperado" },
+    });
+    expect(count(m, "hospital") + count(m, "quartel")).toBe(0);
   });
 });

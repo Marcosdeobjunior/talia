@@ -57,11 +57,11 @@ const bake = (input: PlanetInput) => {
 };
 
 describe("texturas do planeta", () => {
-  const [draft, full] = bake(world()) as [PlanetTextures, PlanetTextures];
+  const [first, draft, full] = bake(world()) as [PlanetTextures, PlanetTextures, PlanetTextures];
   const n = full.n;
 
-  it("entrega primeiro um rascunho e depois o planeta completo", () => {
-    expect([draft.n, full.n]).toEqual([64, 96]);
+  it("entrega rascunhos cada vez melhores e depois o planeta completo", () => {
+    expect([first.n, draft.n, full.n]).toEqual([32, 64, 96]);
     expect(full.height.length).toBe(6 * n * n);
     expect(full.water.length).toBe(6 * n * n * 4);
     expect(full.climate.length).toBe(6 * full.climateN ** 2 * 4);
@@ -125,15 +125,15 @@ describe("texturas do planeta", () => {
   });
 
   it("é determinístico", () => {
-    const again = bake(world())[1]!;
+    const again = bake(world())[2]!;
     expect(again.height).toEqual(full.height);
     expect(again.clouds).toEqual(full.clouds);
   });
 
   it("aceita um mundo sem rios, sem lagos, sem cidades ou só de mar", () => {
-    const bare = bake(world({ rivers: [], lake: new Uint8Array(cols * rows) }))[1]!;
+    const bare = bake(world({ rivers: [], lake: new Uint8Array(cols * rows) }))[2]!;
     expect(bare.height.every(Number.isFinite)).toBe(true);
-    const sea = bake(world({ elevation: new Float32Array(cols * rows).fill(60) }))[1]!;
+    const sea = bake(world({ elevation: new Float32Array(cols * rows).fill(60) }))[2]!;
     expect(sea.height.every((v) => v < 0)).toBe(true);
   });
 });

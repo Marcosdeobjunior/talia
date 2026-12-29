@@ -1,3 +1,4 @@
+import { coveredByTown, townShown } from "./city/zoom";
 import {
   COLS,
   CPD,
@@ -12,7 +13,8 @@ import {
 import { FEATURE_KINDS } from "../../world/geography";
 import type { buildProvinceVectors, buildVectors } from "../../world/worldRender";
 import { MARKER_TYPES, type Society } from "../../world/society";
-import { drawMarkerGlyph } from "./mapIcons";
+import { cityDotRadius, drawCityDot, drawMarkerGlyph, drawWonder, WONDER_LIFT } from "./mapIcons";
+import type { AreaHit } from "./areas";
 import { textOnPath } from "./mapText";
 
 /*
@@ -41,6 +43,12 @@ export interface DrawOptions {
    * fronteiras), em fundo transparente: o globo reprojeta isso sobre os polos.
    */
   linesOnly?: boolean;
+  /** Linhas no jeito de mapa de ruas (estradas brancas, nomes escuros). */
+  streets?: boolean;
+  /** As ruas das cidades são desenhadas por cima (ver `useCityLayer`). */
+  towns?: boolean;
+  /** Os rios já vêm no fundo (placa de vídeo): aqui só os nomes. */
+  riversPainted?: boolean;
   vectors: ReturnType<typeof buildVectors>;
   view: View;
   size: { w: number; h: number };
@@ -61,6 +69,10 @@ export interface DrawOptions {
   draft?: [number, number][] | null;
   /** Máscara do estado selecionado (uma célula por pixel). */
   highlight?: HTMLCanvasElement | null;
+  /** Território sob o nome apontado pelo mouse (ver `areaCanvas`). */
+  hover?: HTMLCanvasElement | null;
+  /** Recebe onde cada nome de estado e cidade foi desenhado. */
+  hits?: AreaHit[];
   /** Pincel sob o mouse (em células). */
   /** Cursor do pincel; `core`: parte do raio com força cheia (anel de dentro). */
   brush?: { x: number; y: number; r: number; core?: number } | null;
@@ -68,7 +80,7 @@ export interface DrawOptions {
   furniture?: boolean;
   /**
    * Zoom em relação ao planeta inteiro (1 = 100%). Só no mapa na tela: de
-   * longe, só os nomes dos estados; os outros nomes e ícones aparecem aos poucos.
+   * longe, nenhum nome nem ícone; eles chegam ao aproximar.
    * Sem ele (imagens exportadas, atlas), tudo segue só o tamanho na tela.
    */
   zoomLevel?: number;
@@ -87,6 +99,10 @@ export interface DrawOptions {
     region: { x: number; y: number; w: number; h: number };
   } | null;
 }
+
+/** Zoom (1 = planeta inteiro) em que chegam cidades e maravilhas, e os demais marcadores. */
+export const ICONS_FROM = 2;
+export const MARKERS_FROM = 2.8;
 
 /** Quilômetros por célula (1° no equador de um planeta do tamanho da Terra). */
 
@@ -186,14 +202,26 @@ const EARTH_LINES: Partial<Theme> = {
   state: "#ffffff",
   lake: "#cfe0ff",
 };
+/** Sobre o mapa de ruas, nas duas épocas. */
+const STREET_LINES: Partial<Theme> = {
+  font: SANS,
+  river: "#8cbeeb",
+  roadCase: "#e0a94a",
+  roadFill: "#fddc7a",
+  road: "#ffffff",
+  trail: "rgba(150,140,120,0.8)",
+  sea: "rgba(40,90,150,0.6)",
+  province: "rgba(120,110,130,0.5)",
+  border: "#8d8d99",
+  halo: "rgba(255,255,255,0.92)",
+  text: "#3c4043",
+  text2: "#5f6368",
+  state: "#6b6f76",
+  lake: "#3f6f9f",
+};
 let T: Theme = THEMES.fantasia;
 
 /** Raio do marcador da cidade pela população. */
-function dotRadius(pop: number, capital: boolean) {
-  const r = 2.2 + Math.min(2.6, Math.log10(Math.max(100, pop)) - 2) * 0.9;
-  return capital ? r + 1 : r;
-}
-
 function anchor(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.save();
   ctx.translate(x, y);
@@ -357,6 +385,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
   const { view, size } = o;
   T = THEMES[o.derived.era] ?? THEMES.fantasia;
   if (o.style === "satelite") T = { ...T, ...EARTH_LINES };
+  if (o.streets) T = { ...T, ...STREET_LINES };
   if (!o.linesOnly) {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, size.w, size.h);
@@ -383,7 +412,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
       ctx.fillStyle = "rgba(255,255,255,0.35)";
       ctx.fillRect(view.x, edge - 0.5, width, 1);
       const room = up ? edge : size.h - edge;
-      if (room > 26) {
+      if (room > 26 && (o.zoomLevel ?? Infinity) >= ICONS_FROM) {
         ctx.font = `600 12px ${SERIF}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -398,7 +427,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
     };
     if (top > 0) beyondPole(top, true);
     if (bottom < size.h) beyondPole(bottom, false);
-    if (view.x > 0 || view.x + width < size.w) {
+    if (!o.linesOnly && (view.x > 0 || view.x + width < size.w)) {
       ctx.globalAlpha = 0.55;
       for (const k of [-1, 1]) ctx.drawImage(o.base, view.x + k * width, top, width, ROWS * view.s);
       ctx.globalAlpha = 1;
@@ -515,7 +544,7 @@ function drawCopy(
       }
     }
   }
-  if (layers.rios) {
+  if (layers.rios && !o.riversPainted) {
     // Rio em três passadas: margem escura e larga, a água e um brilho fino no
     // meio dos rios grandes. Engrossa rio abaixo; ponta reta na foz (termina na
     // margem, sem avançar sobre o mar ou o lago) e emendas redondas.
@@ -558,6 +587,15 @@ function drawCopy(
           ctx.lineWidth = px * 1.8 * scale;
         };
       }
+      if (type === "estrada" && o.streets) {
+        // rua branca com borda, para aparecer no fundo claro
+        ctx.strokeStyle = "#c3c1bb";
+        ctx.lineWidth = px * 3 * scale;
+        return () => {
+          ctx.strokeStyle = T.road;
+          ctx.lineWidth = px * 1.8 * scale;
+        };
+      }
       if (type === "estrada") {
         ctx.strokeStyle = T.road;
         ctx.lineWidth = px * 1.4 * scale;
@@ -579,28 +617,6 @@ function drawCopy(
       if (inner) {
         inner();
         ctx.stroke(vectors.roads[type]);
-      }
-    }
-    // Pontes: um tabuleiro claro com guarda-corpos escuros, atravessando o rio.
-    if (sd > 2.2) {
-      for (const b of vectors.bridges) {
-        const len = b.type === "principal" ? 1.5 : 1.1;
-        const wid = (b.type === "principal" ? 3.6 : 2.4) * px;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.angle);
-        ctx.fillStyle = "#efe6cf";
-        ctx.fillRect(-len / 2, -wid / 2, len, wid);
-        ctx.strokeStyle = "#3a2c1e";
-        ctx.lineWidth = px * 1.1;
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(-len / 2, -wid / 2);
-        ctx.lineTo(len / 2, -wid / 2);
-        ctx.moveTo(-len / 2, wid / 2);
-        ctx.lineTo(len / 2, wid / 2);
-        ctx.stroke();
-        ctx.restore();
       }
     }
     // Estrada gerada selecionada: destaque por baixo.
@@ -645,11 +661,12 @@ function drawCopy(
   }
   if (layers.fronteiras) {
     ctx.strokeStyle = T.border;
-    ctx.lineWidth = px * (sat ? 1 : 1.6);
-    ctx.setLineDash(sat ? [] : [px * 5, px * 2, px * 1, px * 2]);
+    ctx.lineWidth = px * (sat && !o.streets ? 1 : 1.6);
+    ctx.setLineDash(sat && !o.streets ? [] : [px * 5, px * 2, px * 1, px * 2]);
     ctx.stroke(vectors.borders);
     ctx.setLineDash([]);
   }
+  if (o.hover) ctx.drawImage(o.hover, 0, 0, COLS, ROWS);
   if (o.highlight) {
     ctx.globalAlpha = 0.3;
     ctx.drawImage(o.highlight, 0, 0, COLS, ROWS);
@@ -689,12 +706,12 @@ function drawCopy(
   ctx.restore();
 
   // Texto e marcadores em pixels de tela (tamanho fixo ao dar zoom).
-  // Níveis de detalhe: 1 = sem zoom (só estados), depois capitais e grandes
+  // Níveis de detalhe: sem zoom, nada escrito; depois estados, capitais e grandes
   // formações, depois cidades, ícones e rios, e o resto pelos limites de cada um.
   const rel = o.zoomLevel ?? Infinity;
-  // (O mapa abre em 150%: ainda só os estados.)
-  const L1 = rel >= 2;
-  const L2 = rel >= 2.8;
+  // (O mapa abre em 150%: ainda sem nomes.)
+  const L1 = rel >= ICONS_FROM;
+  const L2 = rel >= MARKERS_FROM;
   const L3 = rel >= 4;
   const toS = (x: number, y: number) => [x * view.s + view.x, y * view.s + view.y] as const;
   // Retângulos já ocupados por texto (nomes de reinos primeiro, depois cidades).
@@ -753,6 +770,9 @@ function drawCopy(
     ctx.textBaseline = "middle";
     for (const m of o.society.markers) {
       const [sx, sy] = toS(m.x, m.y);
+      // as maravilhas são desenhadas depois das cidades
+      if (m.type === "maravilha") continue;
+      if (o.towns && coveredByTown(m, map.burgs, view.s)) continue;
       if (sx < -20 || sy < -20 || sx > size.w + 20 || sy > size.h + 20) continue;
       drawMarkerGlyph(ctx, m, sx, sy, r, MARKER_TYPES[m.type].icon, T.markerBg);
       if (o.selectedMarker === m.key) {
@@ -822,7 +842,7 @@ function drawCopy(
       ctx.fillText(l.name, sx, sy);
     }
   }
-  if (layers.rotulos) {
+  if (layers.rotulos && L1) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Os maiores primeiro; um nome não passa por cima do outro: curvo ao longo do
@@ -833,6 +853,12 @@ function drawCopy(
       .filter((x) => !!x.l)
       .sort((a, b) => b.l!.area - a.l!.area);
     for (const { s, l } of order) {
+      /** As caixas que este nome ocupar passam a apontar para o estado. */
+      const from = placed.length;
+      const of = { state: map.states.indexOf(s) };
+      const note = () => {
+        for (const box of placed.slice(from)) o.hits?.push({ of, box });
+      };
       const [sx, sy] = toS(l!.x, l!.y);
       const fs = Math.max(11, Math.min(30, Math.sqrt(l!.area) * view.s * 0.09));
       // No satélite o nome vai reto e em caixa normal, como nos globos.
@@ -847,7 +873,10 @@ function drawCopy(
           free,
           placed,
         });
-        if (ok) continue;
+        if (ok) {
+          note();
+          continue;
+        }
       }
       const straight = (size: number, force: boolean) => {
         ctx.font = `600 ${size}px ${T.font}`;
@@ -865,6 +894,7 @@ function drawCopy(
       };
       if (!straight(fs, false) && !straight(Math.max(10, fs * 0.72), false))
         straight(Math.max(10, fs * 0.72), true);
+      note();
     }
   }
   if (layers.rotulos && layers.rios && o.society && sd > 3.2 && L2) {
@@ -958,34 +988,22 @@ function drawCopy(
     for (const b of ordered) {
       const [sx, sy] = toS(b.x, b.y);
       if (sx < -50 || sy < -50 || sx > size.w + 50 || sy > size.h + 50) continue;
+      // com a cidade desenhada na tela, o ponto e o nome são dela
+      if (o.towns && townShown(view.s)) continue;
       const cap = o.capitals.has(b.id);
       const sel = o.selectedBurg === b.id;
-      // Sem zoom, nenhuma cidade; depois as capitais; as outras um pouco mais perto.
-      if (!sel && (!L1 || (!cap && !L2))) continue;
+      // De longe, nenhum ícone: as cidades chegam ao aproximar.
+      if (!L1 && !sel) continue;
       const meta = o.meta.get(b.id);
-      const r = dotRadius(meta?.population ?? 500, cap);
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = cap ? T.cityDark : T.cityLight;
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = cap ? T.cityLight : T.cityDark;
-      ctx.stroke();
-      if (cap) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, r + 2.6, 0, Math.PI * 2);
-        ctx.strokeStyle = T.cityDark;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
+      // no satélite o ponto é pequeno, para a área construída aparecer em volta
+      const population = meta?.population ?? 500;
+      // de longe, menores, para o continente não virar um punhado de pontos
+      const scale = sd > 3 ? 1 : 0.85;
+      const r = cityDotRadius(population, cap) * scale;
+      drawCityDot(ctx, sx, sy, { capital: cap, population, selected: sel, scale });
+      const of = { burg: b.id };
+      o.hits?.push({ of, box: [sx - r - 3, sy - r - 3, sx + r + 3, sy + r + 3] });
       if (meta?.port && sd > 2.4) anchor(ctx, sx - r - 6, sy + 3);
-      if (sel) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, r + 7, 0, Math.PI * 2);
-        ctx.strokeStyle = "#e0a52c";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      }
       const big = (meta?.population ?? 0) >= 5000;
       if (layers.rotulos && (cap || sel || (L3 && sd > 3.2) || (big && L2 && sd > 2.2))) {
         ctx.font = `${cap ? "700 13px" : big ? "600 12px" : "500 11.5px"} ${T.font}`;
@@ -1002,12 +1020,36 @@ function drawCopy(
         if (!spot) continue;
         const [lx, ly] = spot;
         placed.push([lx, ly - 7, lx + tw + 2, ly + 7]);
+        o.hits?.push({ of, box: [lx, ly - 7, lx + tw + 2, ly + 7] });
         ctx.lineWidth = 3;
         ctx.strokeStyle = T.halo;
         ctx.strokeText(b.name, lx, ly);
         ctx.fillStyle = T.text;
         ctx.fillText(b.name, lx, ly);
       }
+    }
+  }
+  if (layers.marcadores && o.society) {
+    for (const m of o.society.markers) {
+      // de perto a maravilha é a própria construção dentro da cidade
+      if (m.type !== "maravilha" || (o.towns && coveredByTown(m, map.burgs, view.s))) continue;
+      if (!L1 && o.selectedMarker !== m.key) continue;
+      const [sx, sy] = toS(m.x, m.y);
+      if (sx < -30 || sy < -30 || sx > size.w + 30 || sy > size.h + 40) continue;
+      drawWonder(ctx, sx, sy, o.selectedMarker === m.key);
+      if (!layers.rotulos || sd < 4) continue;
+      ctx.font = `italic 700 11px ${T.font}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const tw = ctx.measureText(m.name).width;
+      const y = sy - WONDER_LIFT - 18;
+      if (!free(sx - tw / 2, y - 7, tw, 14)) continue;
+      placed.push([sx - tw / 2, y - 7, sx + tw / 2, y + 7]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(30,18,2,0.85)";
+      ctx.strokeText(m.name, sx, y);
+      ctx.fillStyle = "#ffd877";
+      ctx.fillText(m.name, sx, y);
     }
   }
   if (o.furniture) {

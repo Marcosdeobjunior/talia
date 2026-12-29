@@ -615,12 +615,58 @@ direções e bustrofédon).
 - Planeta realista (globo no estilo Satélite, `world/planet/` + `ui/map/planet/`): `planetInput`
   tira do mundo altura, chuva, temperatura, lagos e rios; `planet.worker.ts` (`runPlanetJob`)
   calcula texturas em cubo-esfera (altura em km com erosão fluvial, água e rios, clima, nuvens e
-  luzes das cidades), primeiro um rascunho (512 por face) e depois o completo (1024). `store.ts`
+  luzes das cidades), entregando cada resolução (256, 512 e 1024 por face) assim que fica pronta. `store.ts`
   mantém um planeta só, compartilhado entre as telas, e `cache.ts` o guarda em
   `.talia/cache/`; cidades novas refazem só as luzes. O desenho é um WebGL2 próprio (`shader.ts`,
   `renderer.ts`), num segundo canvas sobre o do globo comum, com a mesma câmera; fronteiras,
   províncias e rotas vêm do desenho vetorial (`linesOnly`) como textura por cima. Enquanto o
-  planeta não fica pronto, durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
+  primeiro planeta de um mundo novo não sai, `MapLoading` cobre o globo (e o mapa plano, enquanto
+  não há imagem de satélite); durante a pintura do terreno ou sem WebGL2, aparece o globo comum.
+- Mapa plano no Satélite: `ui/map/planet/flat.ts` desenha o mesmo planeta (`FLAT_FRAGMENT`, em
+  latitude e longitude, com os visuais foto e mapa de ruas) num canvas WebGL2 por baixo do canvas de
+  linhas (`drawWorld` com `linesOnly`, `riversPainted` e `streets`). `usePlanetPhoto` faz uma imagem
+  do mundo inteiro que serve de fundo às outras vistas (minimapa, Atlas, prévia da pintura); com
+  ela, o desenho do satélite em CPU (`bakeAsync`) só roda sem WebGL2 ou se o planeta falhar. A
+  exportação usa `renderFlat`, num contexto fora da tela.
+- Cidades de longe: o próprio shader do planeta pinta a área construída (`urban` em `shader.ts`,
+  com os dados de `planet/towns.ts`: direção e raio, até `MAX_TOWNS`), então ela recebe a mesma luz,
+  as nuvens e o recorte pela água. Vale para o globo, o mapa plano, a foto e a exportação.
+- Passagem de longe para perto: a mancha do relevo tem o tamanho da cidade desenhada
+  (`townRadius`), sem crescer ao afastar, e só sai (`patchAlpha`) depois de o desenho estar inteiro
+  (`cityAlpha`). Com o desenho visível (`townShown`), o ponto, o nome e os marcadores colados à
+  cidade (`coveredByTown`) passam a ser dele. O desenho usa miniaturas até `MAP_W` pixels de
+  largura e a imagem grande só de perto.
+- Tamanho das cidades: `townSize` (população → construções e raio, sem depender da época) e
+  `townFrame` (cidades grandes usam um desenho maior que `MAP_W × MAP_H`; o mapa, a máscara de água
+  e as imagens seguem `VillageMap.width`).
+- Território sob o mouse: os desenhos anotam a caixa de cada nome (`AreaHit`, `ui/map/areas.ts`);
+  `world/territory.ts` marca as células (dentro/borda) do estado, ou da parte dele mais perto da
+  cidade. No plano vira uma imagem `COLS×ROWS` (`areaCanvas`, `DrawOptions.hover`); no globo é
+  amostrada na esfera (`areaAlpha`).
+- Estradas e cidades: `world/approaches.ts` tira do mapa as estradas por terra (`landRoads`,
+  juntando as que correm quase em cima de outra) e os braços que chegam a cada cidade
+  (`approaches`); `useCityLayer` os converte para o desenho (`VillageGeo.paths`) e, acima de
+  `DEEP_S`, desenha as estradas fora dos quadros das cidades. `world/bridges.ts` marca os trechos
+  de via sobre água (`VillageMap.bridges`).
+- Casas e ruas clicáveis: `world/townPick.ts` (`placeAt`: polígono da construção ou distância da
+  rua, com endereço numerado por lado da rua); `useCityLayer` guarda o que está na tela e
+  `WorldMapView` mostra o cartão `.wm-place`, que cria a nota em `lugares`. A ficha é achada pelo
+  título, que inclui rua, número e cidade.
+- Zoom afastado: nenhum nome nem ícone (`ICONS_FROM`/`MARKERS_FROM` em `worldDraw.ts`, e os
+  equivalentes em `GlobeView.tsx`); o que não está na tela também não se clica.
+- Muralhas: `ui/map/city/walls.ts` abre o muro nos portões e na água e descarta os tocos soltos.
+- Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
+  se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o
+  zoom ancora; `useCityLayer` gera a cidade com a água do mapa (`FlatOptions.water`, o mesmo
+  shader) passada ao gerador como `PlanEnv.wet`, guarda a imagem pronta e a desenha no plano ou, no
+  globo, por uma transformação afim em cima do ponto projetado (`GlobeSurface`). `draw.ts` pinta
+  chão, lavouras, ruas, calçadas, praça, muralha e sombras (fundo transparente) e, à parte, os
+  nomes, sem sobreposição; o desenho de cada construção (`Building.model`,
+  `world/buildingModels.ts`) está em `city/models.ts`. Acima de `DEEP_S` as linhas do mapa-múndi
+  saem.
+- Maravilhas (`wondersOf` em `world/society.ts`): cinco marcadores `maravilha`, derivados (não
+  gravados), em cidades diferentes escolhidas pela maior distância entre si; `wonderAt` diz qual é a
+  de uma cidade, para o gerador reservar o lote dela.
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,
@@ -709,17 +755,20 @@ direções e bustrofédon).
 - "Editar povoado" (`ui/map/BurgDialog.tsx`): janela flutuante do mapa-múndi. `world/settlement.ts`
   junta os campos do lugar com valores padrão tirados do mapa (população pela semente, porto/rio
   pela costa e vazão, temperatura e altitude da célula) e monta as opções da prévia, que é o
-  mesmo gerador de vila (`world/village.ts`, agora com muralha, cidadela, praça, templo e favela,
-  e com o centro sempre no meio do mapa). O estilo das construções (`ArchStyle`, escolhido por
+  mesmo gerador de vila (`world/village.ts`, com o traçado em `world/townPlan.ts`: muralha,
+  cidadela, praça, templo e favela, centro no meio do mapa ou na terra seca mais próxima). O estilo das construções (`ArchStyle`, escolhido por
   `archStyle` pelo tipo, altitude, frio e bioma) vai em `VillageGeo.style` e define a forma do
   telhado de cada casa (`Building.roof`: duas/quatro águas, plano, pátio, redondo, tenda), sorteada
   num gerador à parte para não mexer no traçado; `VillageGeo.port` põe cais, barcos e armazéns
   (`VillageMap.docks`). `ui/world/PlaceMap.tsx` desenha telhados com luz e sombra e árvores por estilo.
   `VillageGeo.population` liga `townSize`: quantas construções (cerca de 6 pessoas por casa na
   fantasia e 40 por prédio no real, com crescimento sublinear acima de 100) e o raio da área
-  construída; cidades grandes ganham travessas e preenchimento dos quarteirões, e quem não coube
-  no chão vira andares (`floorsFor` com `pressure`). Na época `atual` o estilo é `moderno`, com
-  ruas em grade alinhadas à estrada principal no lugar das ruas sinuosas.
+  construída. `planTown` só cria lotes com frente para uma rua (`Building.entry`), abre travessas
+  enquanto falta lote, e quem não coube no chão vira andares. A ordem de ocupação é maravilha,
+  praça e prédios públicos, construções da vocação (`VillageGeo.sector`), comércio e indústria,
+  casas, favela, armazéns e fazendas. Bairros (`VillageMap.districts`) e nomes de ruas vêm de
+  `world/townNames.ts`. Na época `atual` o estilo é `moderno`, com ruas em grade alinhadas à
+  estrada principal no lugar das ruas sinuosas.
 - Desenho do mapa-múndi em `ui/map/worldDraw.ts` (`drawWorld`, usado na tela e no "Exportar
   imagem"). O editor só refaz `deriveWorld` quando muda a geografia (alturas, posições das
   cidades, capitais); renomear ou mudar cor não refaz. Depois do primeiro cálculo (síncrono),

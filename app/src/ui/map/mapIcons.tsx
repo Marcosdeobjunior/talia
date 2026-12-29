@@ -50,6 +50,10 @@ export const MARKER_GLYPHS: Record<MarkerType, { d: string; color: string }> = {
     color: "#4a5fc1",
   },
   universidade: { d: "M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5M22 9v6", color: "#7a4fb0" },
+  maravilha: {
+    d: "M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z",
+    color: "#c8901a",
+  },
 };
 
 const pathCache = new Map<string, Path2D>();
@@ -124,4 +128,91 @@ export function drawMarkerGlyph(
   ctx.lineJoin = "round";
   ctx.stroke(glyphPath(m.type));
   ctx.restore();
+}
+
+/** Raio do marcador de cidade na tela, pelo tamanho dela. */
+export const cityDotRadius = (population: number, capital: boolean) =>
+  Math.min(6.5, 2.8 + 1.8 * Math.log10(Math.max(200, population) / 200)) + (capital ? 1.4 : 0);
+
+/**
+ * Marcador de cidade visto de longe: capital é um disco dourado com estrela,
+ * cidade grande um alvo, as demais um ponto claro; todos com sombra.
+ */
+export function drawCityDot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  o: { capital: boolean; population: number; selected?: boolean; scale?: number },
+) {
+  const r = cityDotRadius(o.population, o.capital) * (o.scale ?? 1);
+  const circle = (radius: number) => {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  };
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 5;
+  ctx.shadowOffsetY = 1;
+  circle(r);
+  ctx.fillStyle = o.capital ? "#f2b93b" : "#ffffff";
+  ctx.fill();
+  ctx.restore();
+  circle(r);
+  ctx.lineWidth = o.capital ? 1.6 : 1.3;
+  ctx.strokeStyle = o.capital ? "#ffffff" : "#23211c";
+  ctx.stroke();
+  if (o.capital) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const k = i % 2 ? r * 0.3 : r * 0.7;
+      ctx.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#3a2606";
+    ctx.fill();
+  } else if (o.population >= 5000) {
+    circle(r * 0.42);
+    ctx.fillStyle = "#23211c";
+    ctx.fill();
+  }
+  if (o.selected) {
+    circle(r + 6);
+    ctx.strokeStyle = "#e0a52c";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+}
+
+/** Quanto o selo da maravilha fica acima da cidade (pixels), para não se cobrirem. */
+export const WONDER_LIFT = 17;
+
+/** Selo dourado de uma maravilha, com brilho, acima do ponto (x, y). */
+export function drawWonder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  selected?: boolean,
+) {
+  const top = y - WONDER_LIFT;
+  const glow = ctx.createRadialGradient(x, top, 4, x, top, 19);
+  glow.addColorStop(0, "rgba(255,214,110,0.75)");
+  glow.addColorStop(1, "rgba(255,214,110,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 19, top - 19, 38, 38);
+  ctx.beginPath();
+  ctx.moveTo(x - 4, top + 6);
+  ctx.lineTo(x, y - 4);
+  ctx.lineTo(x + 4, top + 6);
+  ctx.closePath();
+  ctx.fillStyle = "#c8901a";
+  ctx.fill();
+  drawMarkerGlyph(ctx, { type: "maravilha" }, x, top, 9.5, "");
+  if (selected) {
+    ctx.beginPath();
+    ctx.arc(x, top, 14, 0, Math.PI * 2);
+    ctx.strokeStyle = "#e0a52c";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
 }

@@ -16,6 +16,10 @@ export interface PlanetView {
   cloudTurn: number;
   rivers: boolean;
   grid: boolean;
+  /** Cidades (ver `townData`), desenhadas no relevo. */
+  towns?: Float32Array;
+  /** 0 a 1: ver `patchAlpha`. */
+  townFade?: number;
 }
 
 export interface PlanetRenderer {
@@ -48,11 +52,13 @@ export function planetSupported(): boolean {
   return supported;
 }
 
-export function createPlanetRenderer(
-  canvas: HTMLCanvasElement,
-  onLost: () => void,
-): PlanetRenderer | null {
-  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: false });
+/** Programa de um shader do planeta, com o ruído e as texturas dele. */
+export function createPlanetProgram(canvas: HTMLCanvasElement, fragment: string) {
+  const gl = canvas.getContext("webgl2", {
+    antialias: false,
+    preserveDrawingBuffer: false,
+    alpha: true,
+  });
   if (!gl) return null;
   // as extensões valem por contexto: `planetSupported` já viu que existem
   gl.getExtension("EXT_color_buffer_float");
@@ -68,7 +74,7 @@ export function createPlanetRenderer(
   const program = gl.createProgram()!;
   try {
     gl.attachShader(program, shader(gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, fragment));
   } catch (e) {
     console.warn("planeta:", e);
     return null;
@@ -84,19 +90,6 @@ export function createPlanetRenderer(
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   const u = (name: string) => gl.getUniformLocation(program, name);
   for (const [name, unit] of Object.entries(UNIT)) gl.uniform1i(u(`t_${name}`), unit);
-  const loc = {
-    size: u("size"),
-    radius: u("radius"),
-    f: u("cam_f"),
-    r: u("cam_r"),
-    u: u("cam_u"),
-    sun: u("sun"),
-    turn: u("cloud_rot"),
-    clouds: u("k_clouds"),
-    rivers: u("k_rivers"),
-    grid: u("k_grid"),
-  };
-
   // ruído para o detalhe de perto
   const bytes = new Uint8Array(NOISE ** 3);
   for (let i = 0; i < bytes.length; i++) bytes[i] = hash(i, 5, 11) * 256;
@@ -145,6 +138,43 @@ export function createPlanetRenderer(
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   };
 
+  /** Troca o relevo, o clima, as nuvens e as luzes. */
+  const load = ({ textures: t, height, lights }: PlanetResult) => {
+    cube(UNIT.height, t.n, [gl.R16F, gl.RED, gl.FLOAT], height, 1, true);
+    cube(UNIT.water, t.n, [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], t.water, 4, true);
+    cube(UNIT.climate, t.climateN, [gl.RGBA16F, gl.RGBA, gl.FLOAT], t.climate, 4, false);
+    cube(UNIT.clouds, t.cloudN, [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], t.clouds, 2, true);
+    cube(UNIT.lights, t.n, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], lights, 1, true);
+  };
+  const towns = { at: u("towns"), count: u("n_towns"), fade: u("k_towns") };
+  const setTowns = (data?: Float32Array, fade = 1) => {
+    gl.uniform1f(towns.fade, fade);
+    if (data?.length) gl.uniform4fv(towns.at, data);
+    gl.uniform1i(towns.count, (data?.length ?? 0) / 4);
+  };
+  return { gl, u, load, setTowns };
+}
+
+export function createPlanetRenderer(
+  canvas: HTMLCanvasElement,
+  onLost: () => void,
+): PlanetRenderer | null {
+  const made = createPlanetProgram(canvas, FRAGMENT);
+  if (!made) return null;
+  const { gl, u, load, setTowns } = made;
+  const loc = {
+    size: u("size"),
+    radius: u("radius"),
+    f: u("cam_f"),
+    r: u("cam_r"),
+    u: u("cam_u"),
+    sun: u("sun"),
+    turn: u("cloud_rot"),
+    clouds: u("k_clouds"),
+    rivers: u("k_rivers"),
+    grid: u("k_grid"),
+  };
+
   // linhas do mapa: começa transparente
   gl.activeTexture(gl.TEXTURE0 + UNIT.over);
   const over = gl.createTexture();
@@ -165,12 +195,8 @@ export function createPlanetRenderer(
     get ready() {
       return loaded && !lost;
     },
-    setPlanet({ textures: t, height, lights }) {
-      cube(UNIT.height, t.n, [gl.R16F, gl.RED, gl.FLOAT], height, 1, true);
-      cube(UNIT.water, t.n, [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], t.water, 4, true);
-      cube(UNIT.climate, t.climateN, [gl.RGBA16F, gl.RGBA, gl.FLOAT], t.climate, 4, false);
-      cube(UNIT.clouds, t.cloudN, [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], t.clouds, 2, true);
-      cube(UNIT.lights, t.n, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], lights, 1, true);
+    setPlanet(result) {
+      load(result);
       loaded = true;
     },
     setOverlay(canvas2d) {
@@ -191,6 +217,7 @@ export function createPlanetRenderer(
       gl.uniform1f(loc.clouds, v.clouds);
       gl.uniform1f(loc.rivers, v.rivers ? 1 : 0);
       gl.uniform1f(loc.grid, v.grid ? 1 : 0);
+      setTowns(v.towns, v.townFade);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     clear() {
