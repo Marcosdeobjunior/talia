@@ -18,6 +18,8 @@ export interface PlanetView {
   grid: boolean;
   /** Cidades (ver `townData`), desenhadas no relevo. */
   towns?: Float32Array;
+  /** 0 a 1: ver `patchAlpha`. */
+  townFade?: number;
 }
 
 export interface PlanetRenderer {
@@ -144,8 +146,9 @@ export function createPlanetProgram(canvas: HTMLCanvasElement, fragment: string)
     cube(UNIT.clouds, t.cloudN, [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], t.clouds, 2, true);
     cube(UNIT.lights, t.n, [gl.R8, gl.RED, gl.UNSIGNED_BYTE], lights, 1, true);
   };
-  const towns = { at: u("towns"), count: u("n_towns") };
-  const setTowns = (data?: Float32Array) => {
+  const towns = { at: u("towns"), count: u("n_towns"), fade: u("k_towns") };
+  const setTowns = (data?: Float32Array, fade = 1) => {
+    gl.uniform1f(towns.fade, fade);
     if (data?.length) gl.uniform4fv(towns.at, data);
     gl.uniform1i(towns.count, (data?.length ?? 0) / 4);
   };
@@ -214,7 +217,7 @@ export function createPlanetRenderer(
       gl.uniform1f(loc.clouds, v.clouds);
       gl.uniform1f(loc.rivers, v.rivers ? 1 : 0);
       gl.uniform1f(loc.grid, v.grid ? 1 : 0);
-      setTowns(v.towns);
+      setTowns(v.towns, v.townFade);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     clear() {

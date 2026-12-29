@@ -42,7 +42,7 @@ import { ClimateDialog } from "./ClimateDialog";
 import { GlobeView } from "./GlobeView";
 import { MapLoading } from "./MapLoading";
 import { useCityLayer } from "./city/useCityLayer";
-import { CITY_CELLS, cityAlpha, DEEP_S, zoomStep } from "./city/zoom";
+import { CITY_CELLS, cityAlpha, DEEP_S, patchAlpha, zoomStep } from "./city/zoom";
 import { townData } from "./planet/towns";
 import { MAP_H, MAP_W } from "../../world/village";
 import { createFlatRenderer, renderFlat, usePlanetPhoto, type FlatRenderer } from "./planet/flat";
@@ -830,9 +830,9 @@ function WorldEditor({
   const towns = useMemo(
     () =>
       layers.cidades
-        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500)
+        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500, derived.era)
         : new Float32Array(0),
-    [map.burgs, capitals, meta, layers.cidades],
+    [map.burgs, capitals, meta, layers.cidades, derived.era],
   );
   const photo = usePlanetPhoto(planet.result, seed, derived.era, streets, towns);
   const photoBase =
@@ -1104,7 +1104,12 @@ function WorldEditor({
       c.width = w;
       c.height = h;
     }
-    renderer.draw(view, size.w, size.h, { streets, rivers: layers.rios, towns });
+    renderer.draw(view, size.w, size.h, {
+      streets,
+      rivers: layers.rios,
+      towns,
+      townFade: patchAlpha(view.s),
+    });
   }, [live, planet.result, view, size, streets, layers.rios, towns, globe, poles]);
   /** Aproximado além do mapa-múndi: só o relevo e as cidades. */
   const deep = view.s > DEEP_S;
@@ -1193,8 +1198,9 @@ function WorldEditor({
       single: true,
       detail: detailShown,
       style: mode,
+      towns: layers.cidades,
     });
-    drawCities(ctx, view, size, cityLook, true);
+    if (layers.cidades) drawCities(ctx, view, size, cityLook, true);
     if (tool === "medir" && measure.length) drawMeasure(ctx, measure, view);
   }, [
     hard,
@@ -1211,6 +1217,7 @@ function WorldEditor({
     streets,
     deep,
     drawCities,
+    layers.cidades,
     cityLook,
     shown,
     capitals,
@@ -1260,6 +1267,7 @@ function WorldEditor({
             streets,
             rivers: outLayers.rios,
             towns,
+            townFade: patchAlpha(outView.s),
           },
         )
       : null;
@@ -1282,9 +1290,10 @@ function WorldEditor({
       style: mode,
       furniture: opt.furniture && !(visible && deep),
       single: visible,
+      towns: visible && layers.cidades,
       detail: visible ? detailShown : undefined,
     });
-    if (visible) drawCities(ctx, outView, outSize, cityLook, opt.furniture);
+    if (visible && layers.cidades) drawCities(ctx, outView, outSize, cityLook, opt.furniture);
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
     if (blob) await savePng(blob, `${map.name || "Mapa"}.png`);
   };

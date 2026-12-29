@@ -631,6 +631,11 @@ direções e bustrofédon).
 - Cidades de longe: o próprio shader do planeta pinta a área construída (`urban` em `shader.ts`,
   com os dados de `planet/towns.ts`: direção e raio, até `MAX_TOWNS`), então ela recebe a mesma luz,
   as nuvens e o recorte pela água. Vale para o globo, o mapa plano, a foto e a exportação.
+- Passagem de longe para perto: a mancha do relevo tem o tamanho da cidade desenhada
+  (`townRadius`), sem crescer ao afastar, e só sai (`patchAlpha`) depois de o desenho estar inteiro
+  (`cityAlpha`). Com o desenho visível (`townShown`), o ponto, o nome e os marcadores colados à
+  cidade (`coveredByTown`) passam a ser dele. O desenho usa miniaturas até `MAP_W` pixels de
+  largura e a imagem grande só de perto.
 - Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
   se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o
   zoom ancora; `useCityLayer` gera a cidade com a água do mapa (`FlatOptions.water`, o mesmo

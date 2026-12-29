@@ -14,7 +14,7 @@ import { drawWorld } from "./worldDraw";
 import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
 import { cloudAmount } from "./planet/camera";
-import { DEEP_S, GLOBE_MAX_ZOOM } from "./city/zoom";
+import { coveredByTown, DEEP_S, GLOBE_MAX_ZOOM, patchAlpha, townShown } from "./city/zoom";
 import { townData } from "./planet/towns";
 import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
@@ -416,8 +416,13 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   /** As cidades, no formato do shader do planeta. */
   const towns = useRef<Float32Array>(new Float32Array(0));
   useEffect(() => {
-    towns.current = townData(p.map.burgs, p.capitals, (id) => p.meta.get(id)?.population ?? 500);
-  }, [p.map.burgs, p.capitals, p.meta]);
+    towns.current = townData(
+      p.map.burgs,
+      p.capitals,
+      (id) => p.meta.get(id)?.population ?? 500,
+      p.derived.era,
+    );
+  }, [p.map.burgs, p.capitals, p.meta, p.derived.era]);
   // Último p (as funções de desenho são chamadas fora do render).
   const props = useRef(p);
   useEffect(() => {
@@ -648,6 +653,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         rivers: props.current.layers.rios,
         grid: !!props.current.layers.grade,
         towns: props.current.layers.cidades ? towns.current : undefined,
+        townFade: patchAlpha((Math.min(w, h) * zoom * DEG * 360) / COLS),
       });
       drawOverlay(o.getContext("2d")!, dpr, w, h);
       drawScale(Math.min(w, h) * zoom);
@@ -743,8 +749,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         },
       });
     };
+    // o desenho das ruas entra antes de os nomes do mundo saírem
+    cities();
+    /** Marcador que o desenho de uma cidade já cobre. */
+    const covered = (m: { x: number; y: number }) =>
+      !!q.drawCities && onPlanet.current && coveredByTown(m, q.map.burgs, pxPerCell);
     if (streets) {
-      cities();
       shownLabels.current = shown;
       labelHits.current = hits;
       return;
@@ -890,6 +900,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         (a, b) => +prevCities.has("c:" + b.id) - +prevCities.has("c:" + a.id),
       );
       for (const b of burgs) {
+        // com a cidade desenhada na tela, o ponto e o nome são dela
+        if (q.drawCities && onPlanet.current && townShown(pxPerCell)) break;
         const pt = project(...toLonLat(b.x, b.y));
         if (!pt || pt.depth < 0.08) continue;
         const cap = q.capitals.has(b.id);
@@ -918,7 +930,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     // As maravilhas aparecem em qualquer zoom, mesmo com o planeta inteiro na tela.
     if (q.layers.marcadores && q.markers)
       for (const m of q.markers) {
-        if (m.type !== "maravilha") continue;
+        if (m.type !== "maravilha" || covered(m)) continue;
         const pt = project(...toLonLat(m.x, m.y));
         if (!pt || pt.depth < 0.2) continue;
         drawWonder(ctx, pt.x, pt.y);
@@ -929,7 +941,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       ctx.textAlign = "center";
       for (const m of q.markers) {
         const pt = project(...toLonLat(m.x, m.y));
-        if (!pt || pt.depth < 0.15 || m.type === "maravilha") continue;
+        if (!pt || pt.depth < 0.15 || m.type === "maravilha" || covered(m)) continue;
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.15) * 4);
         drawMarkerGlyph(ctx, m, pt.x, pt.y, r, MARKER_TYPES[m.type].icon);
         placed.push([pt.x - r, pt.y - r, pt.x + r, pt.y + r]);

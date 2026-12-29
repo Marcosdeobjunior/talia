@@ -15,6 +15,8 @@ export interface FlatOptions {
   rivers: boolean;
   /** Cidades (ver `townData`), desenhadas no relevo. */
   towns?: Float32Array;
+  /** 0 a 1: ver `patchAlpha`. */
+  townFade?: number;
   /** Só a máscara de água (branco), em vez do desenho. */
   water?: boolean;
 }
@@ -71,7 +73,7 @@ export function createFlatRenderer(
       gl.uniform1f(loc.dpp, (2 * Math.PI) / (COLS * view.s * k));
       gl.uniform1f(loc.look, o.water ? 2 : o.streets ? 1 : 0);
       gl.uniform1f(loc.rivers, o.rivers ? 1 : 0);
-      setTowns(o.towns);
+      setTowns(o.towns, o.townFade);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     clear() {

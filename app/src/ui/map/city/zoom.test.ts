@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { CITY_CELLS, CITY_MAX_S, cityAlpha, cityRect, citiesInView, zoomStep } from "./zoom";
+import {
+  CITY_CELLS,
+  CITY_MAX_S,
+  cityAlpha,
+  cityRect,
+  citiesInView,
+  coveredByTown,
+  DEEP_S,
+  patchAlpha,
+  zoomStep,
+} from "./zoom";
 
 const size = { w: 1200, h: 800 };
 /** Vista com a célula (100, 50) no meio da tela. */
@@ -12,9 +22,22 @@ describe("cidade no zoom", () => {
   it("some de longe e aparece inteira de perto", () => {
     expect(cityAlpha(30)).toBe(0);
     expect(cityAlpha(220 / CITY_CELLS)).toBe(1);
-    const mid = cityAlpha(140 / CITY_CELLS);
+    const mid = cityAlpha(56 / CITY_CELLS);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
+  });
+
+  it("não some em zoom nenhum: a área construída só sai com as ruas já inteiras", () => {
+    for (let s = 1; s <= CITY_MAX_S; s *= 1.05)
+      expect([Math.round(s), Math.max(cityAlpha(s), patchAlpha(s))]).toEqual([Math.round(s), 1]);
+    expect(patchAlpha(DEEP_S)).toBe(0);
+  });
+
+  it("com o desenho na tela, os marcadores colados à cidade dão lugar a ele", () => {
+    const wonder = { x: 99.4, y: 49.3 };
+    expect(coveredByTown(wonder, burgs, 150)).toBe(true);
+    expect(coveredByTown(wonder, burgs, 10)).toBe(false);
+    expect(coveredByTown({ x: 104, y: 50 }, burgs, 150)).toBe(false);
   });
 
   it("fica centrada no ponto da cidade", () => {

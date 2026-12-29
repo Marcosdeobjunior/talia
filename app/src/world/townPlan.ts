@@ -4,6 +4,7 @@
  * Primeiro o que é grande (maravilha, prédios públicos, o que a vocação pede),
  * depois o comércio, a indústria, as casas e, afastadas, as fazendas.
  */
+import type { Era } from "./worldgen";
 import {
   FARMHOUSE,
   SPECIALS,
@@ -224,6 +225,13 @@ export function townSize(population: number, era: VillageGeo["era"]) {
   return { target, radius: Math.max(30, Math.min(175, 9.5 * Math.sqrt(target))), want };
 }
 
+/** O raio (unidades do desenho) que a cidade ocupa: cabe no desenho de 640×400. */
+const fitRadius = (radius: number) => Math.max(30, Math.min(136, radius));
+
+/** O raio desenhado de uma cidade com essa população. */
+export const townRadius = (population: number, era?: Era) =>
+  fitRadius(townSize(population, era === "atual" ? era : undefined).radius);
+
 /** Ponto e direção a uma distância `s` ao longo da linha. */
 export function along(line: Pt[], s: number): { p: Pt; angle: number } | null {
   let acc = 0;
@@ -318,7 +326,7 @@ export function planTown(input: PlanInput): VillageMap {
   const tents = style === "nomade" || style === "caca";
   const sized = g?.population ? townSize(g.population, era) : null;
   const cfg = sized ?? { ...SIZE[o.size], want: 0 };
-  const R = Math.max(30, Math.min(136, cfg.radius));
+  const R = fitRadius(cfg.radius);
   // Sorteios à parte, para uma parte do traçado não mexer na outra.
   const shapeRand = rng((o.seed ^ 0x2f6b9d) >>> 0);
   const extra = rng((o.seed ^ 0x51c0de) >>> 0);

@@ -21,6 +21,7 @@ uniform vec3 cam_f, cam_r, cam_u, sun;
 uniform float cloud_rot, k_rivers, k_grid, k_clouds;
 uniform vec4 towns[160];       // cidades: xyz, a direção; w, o raio (radianos)
 uniform int n_towns;
+uniform float k_towns;         // força da área construída (sai quando as ruas entram)
 out vec4 outColor;
 
 const float PI = 3.14159265;
@@ -73,20 +74,20 @@ struct Surf {
   float town;   // quanto de área construída (0 a 1)
 };
 
-// Área construída em p: manchas de borda irregular em volta de cada cidade, que
-// de longe não ficam menores que alguns pixels.
+// Área construída em p: manchas de borda irregular em volta de cada cidade, do
+// tamanho dela em qualquer zoom (de longe, menor que um pixel, some).
 float urban(vec3 p, float foot, out vec3 tone) {
   float u = 0.0;
   tone = vec3(0.0);
   for (int i = 0; i < n_towns; i++) {
-    float R = towns[i].w * max(1.0, foot * 5600.0);
+    float R = towns[i].w;
     vec3 d = p - towns[i].xyz;
     float l = length(d);
     if (l > R * 1.8) continue;
     vec3 q = d / R;
     vec3 o = vec3(float(i) * 7.13);
     float edge = l / R + 0.75 * vnoise(q * 2.3 + o) + 0.35 * vnoise(q * 5.1 + o);
-    float v = 1.0 - smoothstep(0.45, 1.1, edge);
+    float v = (1.0 - smoothstep(0.45, 1.1, edge)) * smoothstep(0.4, 1.6, R / foot);
     if (v > u) {
       u = v;
       // telhados miúdos, como numa foto; some quando cada mancha passaria de uns
@@ -209,7 +210,7 @@ Surf surface(vec3 p, float foot) {
     c = mix(c, S(206.0, 192.0, 156.0), (1.0 - smoothstep(0.2, 1.4, coast_px)) * 0.28 * (1.0 - snow) * close);
     vec3 tone;
     // de perto, quem desenha a cidade são as ruas e casas
-    s.town = urban(p0, foot, tone) * (1.0 - river) * smoothstep(0.000032, 0.00012, foot);
+    s.town = urban(p0, foot, tone) * (1.0 - river) * k_towns;
     // de longe, mais clara: senão se perde no verde
     tone = mix(tone, S(196.0, 184.0, 170.0), smoothstep(0.0004, 0.003, foot) * 0.6);
     // bem de perto as casas são desenhadas por cima: aqui fica só o chão

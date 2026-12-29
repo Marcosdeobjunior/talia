@@ -12,10 +12,11 @@ import type { Pt } from "../../../world/geom";
 import { generateVillage, MAP_H, MAP_W, type VillageMap } from "../../../world/village";
 import { COLS, ROWS, type Burg, type Derived, type WorldMap } from "../../../world/worldgen";
 import { drawCityLabels, METRES_PER_UNIT, paintCity } from "./draw";
-import { CITY_CELLS, cityAlpha, citiesInView, cityRect, type View } from "./zoom";
+import { CITY_CELLS, cityAlpha, citiesInView, cityRect, DEEP_S, type View } from "./zoom";
 
-/** Imagens de cidade guardadas (cada uma ocupa uns 16 MB). */
+/** Imagens grandes guardadas (uns 16 MB cada) e miniaturas (1 MB cada). */
 const KEEP = 6;
+const KEEP_SMALL = 60;
 
 type Look = "satelite" | "mapa";
 
@@ -28,34 +29,36 @@ export function useCityLayer(
   /** A vocação e a maravilha de cada cidade. */
   about?: (b: Burg) => { sector?: Sector; wonder?: Wonder },
 ) {
-  const cache = useRef(new Map<string, { village: VillageMap; image: HTMLCanvasElement }>());
+  const villages = useRef(new Map<string, VillageMap>());
+  const images = useRef(new Map<string, HTMLCanvasElement>());
+  const thumbs = useRef(new Map<string, HTMLCanvasElement>());
   // onde o desenho de cada cidade tem o centro (a praça), no mapa
   const centers = useRef(new Map<string, { x: number; y: number }>());
   const options = useOptions(map, derived, notes, about);
-  // outro planeta: as cidades são repintadas sobre a água nova
-  useEffect(() => cache.current.clear(), [water]);
+  // outro planeta: as cidades são refeitas sobre a água nova
+  useEffect(() => {
+    for (const cache of [villages, images, thumbs]) cache.current.clear();
+  }, [water]);
   /** Onde está o meio da cidade desenhada: o zoom vai para lá, e não para a água ao lado. */
   const centerOf = useCallback(
     (b: Burg) => centers.current.get(`${b.id}|${b.x},${b.y}`) ?? { x: b.x, y: b.y },
     [],
   );
-  /** A cidade desenhada, do cache ou pintada agora. */
+  /** A cidade desenhada, do cache ou pintada agora, na resolução pedida por `width` (px). */
   const cityOf = useCallback(
-    (b: Burg, look: Look, stretch: number) => {
+    (b: Burg, look: Look, stretch: number, width: number) => {
       const preview = options(b);
-      const key = `${look}|${b.x},${b.y}|${!!water}|${stretch}|${JSON.stringify(preview)}`;
-      let city = cache.current.get(key);
-      if (!city) {
+      const key = `${b.x},${b.y}|${!!water}|${stretch}|${JSON.stringify(preview)}`;
+      const village = kept(villages.current, key, KEEP_SMALL, () => {
         const mask = water?.(b, stretch);
-        const village = generateVillage(preview, mask ? { wet: wetIn(mask) } : {});
-        city = { village, image: paintCity(village, look) };
-        for (const old of cache.current.keys()) {
-          if (cache.current.size < KEEP) break;
-          cache.current.delete(old);
-        }
-        cache.current.set(key, city);
-      }
-      return city;
+        return generateVillage(preview, mask ? { wet: wetIn(mask) } : {});
+      });
+      // de longe basta a miniatura, que cabe várias na memória
+      const small = width <= MAP_W;
+      const image = small
+        ? kept(thumbs.current, `${look}|${key}`, KEEP_SMALL, () => paintCity(village, look, 1))
+        : kept(images.current, `${look}|${key}`, KEEP, () => paintCity(village, look));
+      return { village, image };
     },
     [options, water],
   );
@@ -74,17 +77,18 @@ export function useCityLayer(
       ctx.globalAlpha = alpha;
       ctx.imageSmoothingQuality = "high";
       for (const b of shown) {
-        const city = cityOf(b, look, 1);
+        const r = cityRect(b, view);
+        const city = cityOf(b, look, 1, r.w * window.devicePixelRatio);
         const k = CITY_CELLS / MAP_W;
         centers.current.set(`${b.id}|${b.x},${b.y}`, {
           x: b.x + (city.village.center[0] - MAP_W / 2) * k,
           y: b.y + (city.village.center[1] - MAP_H / 2) * k,
         });
-        const r = cityRect(b, view);
         ctx.drawImage(city.image, r.x, r.y, r.w, r.h);
         drawCityLabels(ctx, city.village, r, b.name, look);
       }
-      if (scale && shown.length) metreScale(ctx, view.s, size);
+      // antes disso vale a escala em km do mapa
+      if (scale && shown.length && view.s > DEEP_S) metreScale(ctx, view.s, size);
       ctx.restore();
     },
     [map, cityOf],
@@ -116,7 +120,8 @@ export function useCityLayer(
         const reach = Math.hypot(east.x - c.x, east.y - c.y) * 1.3;
         if (c.x + reach < 0 || c.x - reach > globe.size.w) continue;
         if (c.y + reach < 0 || c.y - reach > globe.size.h) continue;
-        const city = cityOf(b, "satelite", stretch);
+        const wide = 2 * Math.hypot(east.x - c.x, east.y - c.y);
+        const city = cityOf(b, "satelite", stretch, wide * window.devicePixelRatio);
         const { width: iw, height: ih } = city.image;
         const m = [
           (2 * (east.x - c.x)) / iw,
@@ -132,24 +137,37 @@ export function useCityLayer(
         ctx.transform(...m, c.x - (m[0] * iw + m[2] * ih) / 2, c.y - (m[1] * iw + m[3] * ih) / 2);
         ctx.drawImage(city.image, 0, 0);
         ctx.restore();
-        const w = 2 * Math.hypot(east.x - c.x, east.y - c.y);
-        const h = w * (MAP_H / MAP_W);
+        const h = wide * (MAP_H / MAP_W);
         ctx.globalAlpha = alpha;
         drawCityLabels(
           ctx,
           city.village,
-          { x: c.x - w / 2, y: c.y - h / 2, w, h },
+          { x: c.x - wide / 2, y: c.y - h / 2, w: wide, h },
           b.name,
           "satelite",
         );
         drawn = true;
       }
-      if (drawn) metreScale(ctx, globe.pxPerCell, globe.size);
+      if (drawn && globe.pxPerCell > DEEP_S) metreScale(ctx, globe.pxPerCell, globe.size);
       ctx.restore();
     },
     [map, cityOf],
   );
   return [draw, centerOf, drawOnGlobe] as const;
+}
+
+/** O item do cache, ou um novo, descartando os mais antigos além de `limit`. */
+function kept<T>(cache: Map<string, T>, key: string, limit: number, make: () => T): T {
+  let item = cache.get(key);
+  if (item === undefined) {
+    item = make();
+    for (const old of cache.keys()) {
+      if (cache.size < limit) break;
+      cache.delete(old);
+    }
+    cache.set(key, item);
+  }
+  return item;
 }
 
 /** O que a cidade precisa saber do globo para se desenhar nele. */

@@ -1490,9 +1490,11 @@ inventados) e **estradas** entre elas.
   depois de mudar o terreno, “Atualizando o planeta…”. Num computador sem WebGL2 não há o
   alternador, e o Satélite usa o desenho comum.
 - **Cidades em qualquer zoom:** toda cidade aparece no mapa (plano e globo) desde o planeta
-  inteiro e, no Satélite e no Mapa, com uma área construída desenhada no próprio relevo. A
-  **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um ponto
-  claro. Capitais têm nome sempre; os outros nomes surgem ao aproximar.
+  inteiro. A **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um
+  ponto claro. Capitais têm nome sempre; os outros nomes surgem ao aproximar. A área construída
+  tem sempre o tamanho da cidade: de longe quase não se vê e, ao aproximar, cresce junto com o
+  mapa até virar o desenho das ruas, que então toma o lugar do ponto (e dos marcadores colados à
+  cidade). A camada **Cidades** esconde tudo isso.
 - **Ruas das cidades:** aproxime com a roda sobre uma cidade (ou use **Ver as ruas no mapa** em
   **Editar povoado**) e a cidade aparece sobre o terreno do mapa, no plano e no **Globo** (estilo
   Satélite). O mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o

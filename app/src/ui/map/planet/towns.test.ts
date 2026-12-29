@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { townRadius } from "../../../world/townPlan";
+import { MAP_W } from "../../../world/village";
 import { COLS, ROWS } from "../../../world/worldgen";
+import { CITY_CELLS } from "../city/zoom";
 import { MAX_TOWNS, townData } from "./towns";
 
 const burg = (id: string, x: number, y: number) => ({ id, x, y });
@@ -15,11 +18,20 @@ describe("cidades no relevo", () => {
     expect(d[2]).toBeCloseTo(1, 6);
   });
 
-  it("dá área maior às capitais e às cidades grandes", () => {
-    const radius = (capital: boolean, population: number) =>
-      townData([middle], new Set(capital ? ["a"] : []), () => population)[3]!;
-    expect(radius(false, 9000)).toBeGreaterThan(radius(false, 800));
-    expect(radius(true, 9000)).toBeGreaterThan(radius(false, 9000));
+  it("dá área maior às cidades grandes", () => {
+    const radius = (population: number) => townData([middle], new Set(), () => population)[3]!;
+    expect(radius(9000)).toBeGreaterThan(radius(800));
+  });
+
+  it("a área construída tem o tamanho da cidade desenhada", () => {
+    for (const population of [200, 2000, 20000, 200000]) {
+      // a mancha cobre até uns 3/4 do raio dela (o resto é a borda irregular)
+      const patch = townData([middle], new Set(), () => population)[3]! * 0.775;
+      const cell = (2 * Math.PI) / COLS;
+      const drawn = townRadius(population, undefined) * (CITY_CELLS / MAP_W) * cell;
+      expect(patch / drawn).toBeGreaterThan(0.8);
+      expect(patch / drawn).toBeLessThan(1.25);
+    }
   });
 
   it("com cidades demais, mantém as capitais", () => {

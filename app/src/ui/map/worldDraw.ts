@@ -1,3 +1,4 @@
+import { coveredByTown, townShown } from "./city/zoom";
 import {
   COLS,
   CPD,
@@ -43,6 +44,8 @@ export interface DrawOptions {
   linesOnly?: boolean;
   /** Linhas no jeito de mapa de ruas (estradas brancas, nomes escuros). */
   streets?: boolean;
+  /** As ruas das cidades são desenhadas por cima (ver `useCityLayer`). */
+  towns?: boolean;
   /** Os rios já vêm no fundo (placa de vídeo): aqui só os nomes. */
   riversPainted?: boolean;
   vectors: ReturnType<typeof buildVectors>;
@@ -759,6 +762,7 @@ function drawCopy(
       const [sx, sy] = toS(m.x, m.y);
       // as maravilhas são desenhadas depois das cidades
       if (m.type === "maravilha") continue;
+      if (o.towns && coveredByTown(m, map.burgs, view.s)) continue;
       if (sx < -20 || sy < -20 || sx > size.w + 20 || sy > size.h + 20) continue;
       drawMarkerGlyph(ctx, m, sx, sy, r, MARKER_TYPES[m.type].icon, T.markerBg);
       if (o.selectedMarker === m.key) {
@@ -964,6 +968,8 @@ function drawCopy(
     for (const b of ordered) {
       const [sx, sy] = toS(b.x, b.y);
       if (sx < -50 || sy < -50 || sx > size.w + 50 || sy > size.h + 50) continue;
+      // com a cidade desenhada na tela, o ponto e o nome são dela
+      if (o.towns && townShown(view.s)) continue;
       const cap = o.capitals.has(b.id);
       const sel = o.selectedBurg === b.id;
       // Toda cidade aparece em qualquer zoom; o zoom traz os nomes e os detalhes.
@@ -1001,7 +1007,8 @@ function drawCopy(
   }
   if (layers.marcadores && o.society) {
     for (const m of o.society.markers) {
-      if (m.type !== "maravilha") continue;
+      // de perto a maravilha é a própria construção dentro da cidade
+      if (m.type !== "maravilha" || (o.towns && coveredByTown(m, map.burgs, view.s))) continue;
       const [sx, sy] = toS(m.x, m.y);
       if (sx < -30 || sy < -30 || sx > size.w + 30 || sy > size.h + 40) continue;
       drawWonder(ctx, sx, sy, o.selectedMarker === m.key);

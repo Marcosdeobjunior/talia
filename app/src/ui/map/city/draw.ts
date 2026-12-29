@@ -13,9 +13,10 @@ import {
 import { distToSegment, type Pt } from "../../../world/geom";
 import { MAP_H, MAP_W, type Building, type VillageMap } from "../../../world/village";
 import { footprint, lookOf, paintModel, paintModelFlat, paintShadow } from "./models";
-import { CITY_CELLS, DEEP_S } from "./zoom";
+import { CITY_CELLS, townShown } from "./zoom";
 
 /** Pixels da imagem por unidade do desenho (2560 × 1600). */
+/** Pixels da imagem por unidade do desenho, para ver de perto. */
 const K = 4;
 /** Metros que uma unidade do desenho representa (para a escala). */
 export const METRES_PER_UNIT = 2;
@@ -340,14 +341,14 @@ const ZONES: Record<string, string> = {
   residencial: "#f1efe9",
 };
 
-function streets(ctx: CanvasRenderingContext2D, v: VillageMap) {
+function streets(ctx: CanvasRenderingContext2D, v: VillageMap, k: number) {
   ctx.lineCap = ctx.lineJoin = "round";
   // o chão de cada bairro, sem emendas (pintado à parte e aplicado de uma vez)
   const zones = document.createElement("canvas");
-  zones.width = MAP_W * K;
-  zones.height = MAP_H * K;
+  zones.width = MAP_W * k;
+  zones.height = MAP_H * k;
   const z = zones.getContext("2d")!;
-  z.scale(K, K);
+  z.scale(k, k);
   for (const b of v.buildings) {
     disc(z, b.center[0], b.center[1], 13);
     fill(z, ZONES[v.districts[b.district ?? 0]?.kind ?? "residencial"]!);
@@ -415,8 +416,8 @@ function streets(ctx: CanvasRenderingContext2D, v: VillageMap) {
 
 /** Esmaece as quatro bordas da imagem. */
 function feather(ctx: CanvasRenderingContext2D) {
-  const w = MAP_W * K;
-  const h = MAP_H * K;
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
   const m = 0.06 * h;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "destination-out";
@@ -436,13 +437,13 @@ function feather(ctx: CanvasRenderingContext2D) {
 }
 
 /** Pinta a cidade sem fundo nenhum: o terreno é o do mapa. */
-export function paintCity(v: VillageMap, look: Look): HTMLCanvasElement {
+export function paintCity(v: VillageMap, look: Look, k = K): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = MAP_W * K;
-  c.height = MAP_H * K;
+  c.width = MAP_W * k;
+  c.height = MAP_H * k;
   const ctx = c.getContext("2d")!;
-  ctx.scale(K, K);
-  if (look === "mapa") streets(ctx, v);
+  ctx.scale(k, k);
+  if (look === "mapa") streets(ctx, v, k);
   else satellite(ctx, v);
   feather(ctx);
   return c;
@@ -509,12 +510,12 @@ export function drawCityLabels(
     return true;
   };
 
-  // de longe quem escreve o nome é o mapa-múndi
-  if (k >= (DEEP_S * CITY_CELLS) / MAP_W) {
+  // o mapa-múndi deixa o ponto e o nome quando o desenho entra: passa a ser daqui
+  if (townShown(rect.w / CITY_CELLS)) {
     // logo acima das construções (sem contar as poucas mais afastadas)
     const tops = v.buildings.map((b) => b.center[1]).sort((a, b) => a - b);
     const top = tops[Math.floor(tops.length * 0.05)] ?? v.center[1];
-    text(name, v.center[0], top - 18, 17, "#3c4043", 0, 700);
+    text(name, v.center[0], top - 14 / k, rect.w < 320 ? 13 : 17, "#3c4043", 0, 700);
   }
   // bairros a meia distância
   if (k > 0.9 && k < 5)

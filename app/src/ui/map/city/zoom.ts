@@ -25,11 +25,27 @@ export interface View {
 type Place = { x: number; y: number };
 type Size = { w: number; h: number };
 
-/** 0 (cidade é só o ponto) a 1 (ruas inteiras), pela largura dela na tela. */
-export function cityAlpha(s: number): number {
-  const t = Math.min(1, Math.max(0, (s * CITY_CELLS - 60) / 160));
+/** De 0 a 1 entre `from` e `from + span`, com entrada e saída suaves. */
+function ramp(v: number, from: number, span: number) {
+  const t = Math.min(1, Math.max(0, (v - from) / span));
   return t * t * (3 - 2 * t);
 }
+
+/** 0 (sem desenho) a 1 (ruas inteiras), pela largura do desenho na tela. */
+export const cityAlpha = (s: number) => ramp(s * CITY_CELLS, 40, 40);
+
+/** Com o desenho já visível, ele toma o lugar do ponto e o nome vai para cima dele. */
+export const townShown = (s: number) => cityAlpha(s) >= 0.5;
+
+/** O ponto (marcador, maravilha) está sob o desenho de uma cidade que já aparece. */
+export const coveredByTown = (at: Place, burgs: readonly Place[], s: number) =>
+  townShown(s) && burgs.some((b) => Math.hypot(b.x - at.x, b.y - at.y) < 1.2);
+
+/**
+ * Força da área construída pintada no relevo: inteira até o desenho das ruas
+ * estar completo e só então sai, por baixo dele, para a cidade nunca sumir.
+ */
+export const patchAlpha = (s: number) => 1 - ramp(s * CITY_CELLS, 80, 80);
 
 export function cityRect(burg: Place, view: View) {
   const w = view.s * CITY_CELLS;
