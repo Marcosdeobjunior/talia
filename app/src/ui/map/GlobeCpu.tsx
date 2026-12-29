@@ -39,6 +39,8 @@ export interface GlobeProps {
   places?: { label: string; kind: string; x: number; y: number }[];
   /** As ruas das cidades, para quando o zoom do globo chega até elas. */
   drawCities?(ctx: CanvasRenderingContext2D, globe: GlobeSurface): void;
+  /** Quantas vezes mais perto se chega neste ponto (metrópoles). */
+  depthAt?(x: number, y: number): number;
   /** Ferramenta de edição ativa (terreno, cidade, marcador, rota) e o raio do pincel. */
   editTool?: string | null;
   brush?: number;

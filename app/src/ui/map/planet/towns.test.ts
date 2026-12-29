@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { townRadius } from "../../../world/townPlan";
 import { MAP_W } from "../../../world/village";
 import { COLS, ROWS } from "../../../world/worldgen";
-import { CITY_CELLS } from "../city/zoom";
+import { CITY_CELLS, metroCells } from "../city/zoom";
 import { MAX_TOWNS, townData } from "./towns";
 
 const burg = (id: string, x: number, y: number) => ({ id, x, y });
@@ -32,6 +32,15 @@ describe("cidades no relevo", () => {
       expect(patch / drawn).toBeGreaterThan(0.8);
       expect(patch / drawn).toBeLessThan(1.25);
     }
+  });
+
+  it("a mancha de uma metrópole não passa muito da cidade desenhada", () => {
+    const population = 13_000_000;
+    // o ruído da borda leva a mancha até uma vez e meia o raio dado ao shader
+    const reach = townData([middle], new Set(), () => population)[3]! * 1.5;
+    const drawn = metroCells(population) * ((2 * Math.PI) / COLS);
+    expect(reach / drawn).toBeGreaterThan(0.7);
+    expect(reach / drawn).toBeLessThan(1.3);
   });
 
   it("com cidades demais, mantém as capitais", () => {

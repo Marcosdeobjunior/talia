@@ -2,10 +2,11 @@
  * As cidades para o shader do planeta, que desenha a área construída no próprio
  * relevo: por cidade, a direção na esfera e o raio (radianos).
  */
+import { METRO_FROM } from "../../../world/metro";
 import { townRadius } from "../../../world/townPlan";
 import { MAP_W } from "../../../world/village";
 import { COLS, ROWS } from "../../../world/worldgen";
-import { CITY_CELLS } from "../city/zoom";
+import { CITY_CELLS, metroCells } from "../city/zoom";
 import { planetDir } from "./camera";
 
 /** Quantas cabem no shader (o limite de uniforms de um WebGL2 qualquer). */
@@ -33,7 +34,13 @@ export function townData(
     const lon = (b.x / COLS) * 2 * Math.PI - Math.PI;
     const lat = Math.PI / 2 - (b.y / ROWS) * Math.PI;
     // do tamanho da cidade desenhada, em qualquer zoom
-    data.set([...planetDir(lon, lat), (townRadius(population(b.id)) * UNIT) / COVER], i * 4);
+    const people = population(b.id);
+    // uma metrópole tem a escala dela no mapa, e a borda irregular fica junto dela
+    const radius =
+      people >= METRO_FROM
+        ? metroCells(people) * ((2 * Math.PI) / COLS) * 0.65
+        : townRadius(people) * UNIT;
+    data.set([...planetDir(lon, lat), radius / COVER], i * 4);
   });
   return data;
 }

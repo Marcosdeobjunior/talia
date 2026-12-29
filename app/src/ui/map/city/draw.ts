@@ -23,7 +23,7 @@ const MOST_PIXELS = 3600;
 /** Metros que uma unidade do desenho representa (para a escala). */
 export const METRES_PER_UNIT = 2;
 
-type Look = "satelite" | "mapa";
+export type Look = "satelite" | "mapa";
 type Road = VillageMap["roads"][number];
 
 function path(ctx: CanvasRenderingContext2D, pts: readonly Pt[], close = true) {
@@ -58,7 +58,7 @@ const byRank = (roads: Road[]) => {
 };
 
 /** As bordas de todas as vias e só então os leitos: os cruzamentos ficam lisos. */
-function paintRoads(
+export function paintRoads(
   ctx: CanvasRenderingContext2D,
   roads: Road[],
   casing: (r: Road) => [number, string],
@@ -106,7 +106,7 @@ export function paintBridges(
   ctx.restore();
 }
 
-function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+export function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   disc(ctx, x + r * 0.6, y + r * 0.6, r);
   fill(ctx, "rgba(10,20,8,.35)");
   const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, 0, x, y, r);
@@ -228,7 +228,7 @@ function paintPlainShadow(ctx: CanvasRenderingContext2D, b: Building, era?: "atu
 }
 
 /** A cidadela: pátio calçado, muro com torres e a torre de menagem no meio. */
-function paintCitadel(ctx: CanvasRenderingContext2D, v: VillageMap) {
+export function paintCitadel(ctx: CanvasRenderingContext2D, v: VillageMap) {
   const c = v.citadel!;
   path(ctx, c);
   fill(ctx, "#a89c82");
@@ -259,7 +259,7 @@ function paintCitadel(ctx: CanvasRenderingContext2D, v: VillageMap) {
 }
 
 /** Muralha com portões onde as vias passam. */
-function paintWall(
+export function paintWall(
   ctx: CanvasRenderingContext2D,
   wall: Pt[],
   width: number,
@@ -487,30 +487,20 @@ function rankOf(b: Building): number {
   return 3;
 }
 
-/** Nomes da cidade, dos bairros, das ruas e dos lugares, em pixels de tela. */
-export function drawCityLabels(
-  ctx: CanvasRenderingContext2D,
-  v: VillageMap,
-  rect: { x: number; y: number; w: number; h: number },
-  name: string,
-  look: Look,
-) {
-  const k = rect.w / v.width;
+/** Escreve nomes em pixels de tela, sem deixar um encostar no outro. */
+export function labeller(ctx: CanvasRenderingContext2D, look: Look) {
   const dark = look === "satelite";
   const used: [number, number, number, number][] = [];
   const view = ctx.canvas.getBoundingClientRect();
-  /** Escreve o nome se couber sem encostar em outro. */
-  const text = (
+  return (
     t: string,
-    ux: number,
-    uy: number,
+    x: number,
+    y: number,
     size: number,
     color: string,
     angle = 0,
     weight = 600,
   ) => {
-    const x = rect.x + ux * k;
-    const y = rect.y + uy * k;
     if (x < -100 || y < -40 || x > view.width + 100 || y > view.height + 40) return false;
     ctx.font = `${weight} ${size}px "Inter", "Segoe UI", system-ui, sans-serif`;
     const w = ctx.measureText(t).width + 6;
@@ -535,6 +525,27 @@ export function drawCityLabels(
     ctx.restore();
     return true;
   };
+}
+
+/** Nomes da cidade, dos bairros, das ruas e dos lugares, em pixels de tela. */
+export function drawCityLabels(
+  ctx: CanvasRenderingContext2D,
+  v: VillageMap,
+  rect: { x: number; y: number; w: number; h: number },
+  name: string,
+  look: Look,
+) {
+  const k = rect.w / v.width;
+  const write = labeller(ctx, look);
+  const text = (
+    t: string,
+    ux: number,
+    uy: number,
+    size: number,
+    color: string,
+    angle = 0,
+    weight = 600,
+  ) => write(t, rect.x + ux * k, rect.y + uy * k, size, color, angle, weight);
 
   // o mapa-múndi deixa o ponto e o nome quando o desenho entra: passa a ser daqui
   if (townShown((k * MAP_W) / CITY_CELLS)) {

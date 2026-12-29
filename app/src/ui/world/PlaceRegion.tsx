@@ -1,3 +1,5 @@
+import { METRO_FROM } from "../../world/metro";
+import { MetroPortrait } from "./MetroPortrait";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Note } from "../../manuscript/types";
 import { setNoteFields } from "../../manuscript/tree";
@@ -143,10 +145,22 @@ export function PlaceRegion({ note }: { note: Note }) {
 
       {tab === "mapa" ? (
         <>
-          <PlaceMap map={map} name={note.title} viewer={viewer} onPick={pick} />
-          <p className="region-hint">
-            Roda do mouse aproxima, arrastar move. Clique numa rua para abrir a vista de rua ali.
-          </p>
+          {(opts.geo?.population ?? 0) >= METRO_FROM ? (
+            <>
+              <MetroPortrait options={opts} name={note.title} />
+              <p className="region-hint">
+                As ruas de perto ficam no mapa-múndi: aproxime sobre a cidade.
+              </p>
+            </>
+          ) : (
+            <>
+              <PlaceMap map={map} name={note.title} viewer={viewer} onPick={pick} />
+              <p className="region-hint">
+                Roda do mouse aproxima, arrastar move. Clique numa rua para abrir a vista de rua
+                ali.
+              </p>
+            </>
+          )}
         </>
       ) : (
         <div className="region-street" ref={streetRef}>

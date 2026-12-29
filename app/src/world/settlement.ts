@@ -56,7 +56,13 @@ export function sizeFor(pop: number): MapSize {
 }
 
 export function parsePopulation(raw: string | undefined): number | null {
-  const n = Number((raw ?? "").replace(/[^\d]/g, ""));
+  // "13 milhões", "1,5 milhão", "800 mil" ou o número, com ou sem pontos
+  const words = /(\d+(?:[.,]\d+)?)\s*(milh|mil\b|mi\b)/i.exec(raw ?? "");
+  const n = words
+    ? Math.round(
+        Number(words[1]!.replace(",", ".")) * (words[2]!.toLowerCase() === "mil" ? 1e3 : 1e6),
+      )
+    : Number((raw ?? "").replace(/[^\d]/g, ""));
   return raw && Number.isFinite(n) && n > 0 ? n : null;
 }
 

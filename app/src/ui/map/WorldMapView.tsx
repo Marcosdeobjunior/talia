@@ -1152,14 +1152,20 @@ function WorldEditor({
     if (!gpu || !result) return null;
     /** A água sob o desenho da cidade, como o relevo a mostra. */
     // `stretch`: no globe, a cidade cobre mais graus de longitude longe do equador
-    return (b: Burg, stretch: number, frame: { width: number; height: number }) => {
+    return (
+      b: Burg,
+      stretch: number,
+      frame: { width: number; height: number },
+      // unidades do desenho por célula (uma metrópole tem a escala dela)
+      per = MAP_W / CITY_CELLS,
+    ) => {
       // a máscara de uma metrópole não passa do que a placa aceita
       const q = Math.min(1, 2048 / (frame.width * stretch));
       const size = {
         w: Math.round(frame.width * stretch * q),
         h: Math.round(frame.height * q),
       };
-      const zoom = (MAP_W / CITY_CELLS) * q;
+      const zoom = per * q;
       const at = { s: zoom, x: size.w / 2 - b.x * zoom, y: size.h / 2 - b.y * zoom };
       return renderFlat(result, at, size, size, { streets: false, rivers: true, water: true });
     };
@@ -1171,18 +1177,15 @@ function WorldEditor({
     }),
     [economy, society],
   );
-  const [drawCities, cityCenter, drawGlobeCities, cityScale, pickPlace] = useCityLayer(
-    shown,
-    derived,
-    session.project.notes,
-    underWater,
-    aboutCity,
-  );
+  const [drawCities, cityCenter, drawGlobeCities, streetView, pickPlace, cityDepthAt] =
+    useCityLayer(shown, derived, session.project.notes, underWater, aboutCity);
   /** A casa ou a rua clicada, com a janelinha para a ficha dela. */
   const [place, setPlace] = useState<PickedPlace | null>(null);
   /** Visual das cidades: foto no Satélite, mapa de ruas no resto. */
   const cityLook = mode === "satelite" && !streets ? "satelite" : "mapa";
 
+  /** Anda quando uma metrópole ainda tem trechos por desenhar. */
+  const [detailTick, setDetailTick] = useState(0);
   // Desenho.
   useEffect(() => {
     const c = canvas.current;
@@ -1225,7 +1228,10 @@ function WorldEditor({
       style: mode,
       towns: layers.cidades,
     });
-    if (layers.cidades) drawCities(ctx, view, size, cityLook, true);
+    if (layers.cidades)
+      drawCities(ctx, view, size, cityLook, true, () =>
+        requestAnimationFrame(() => setDetailTick((n) => n + 1)),
+      );
     if (tool === "medir" && measure.length) drawMeasure(ctx, measure, view);
   }, [
     hard,
@@ -1242,6 +1248,7 @@ function WorldEditor({
     streets,
     deep,
     drawCities,
+    detailTick,
     layers.cidades,
     cityLook,
     shown,
@@ -2156,6 +2163,7 @@ function WorldEditor({
         {globe && (
           <GlobeView
             drawCities={layers.cidades ? drawGlobeCities : undefined}
+            depthAt={layers.cidades ? cityDepthAt : undefined}
             map={map}
             derived={derived}
             base={sharp}
@@ -2746,9 +2754,9 @@ function WorldEditor({
                 ? undefined
                 : () => {
                     setSelected(null);
-                    const to = cityCenter(burg);
                     // cidade grande pede a vista de mais longe para caber
-                    flyTo(to.x, to.y, 1800 / cityScale(burg), 1400);
+                    const to = streetView(burg);
+                    flyTo(to.x, to.y, to.s, 1400);
                   }
             }
             onRename={(name) => {

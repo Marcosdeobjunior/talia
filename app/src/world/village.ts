@@ -163,6 +163,8 @@ export interface Building {
   entry?: { door: Pt; street: Pt };
   /** Bairro (índice em `districts`). */
   district?: number;
+  /** Endereço já definido (nas metrópoles; nas outras ele sai das ruas). */
+  address?: { street: string; number: number; district: string };
 }
 
 export interface District {

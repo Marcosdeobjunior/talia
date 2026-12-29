@@ -1497,9 +1497,18 @@ inventados) e **estradas** entre elas.
   ao aproximar. A área construída
   tem sempre o tamanho da cidade, e o número de casas, comércios e serviços acompanha a
   população, do mesmo jeito na Fantasia e no Real (200 habitantes dão umas 30 construções; 64 mil,
-  umas 950; o teto é 2.400): de longe quase não se vê e, ao aproximar, cresce junto com o
+  umas 950): de longe quase não se vê e, ao aproximar, cresce junto com o
   mapa até virar o desenho das ruas, que então toma o lugar do ponto (e dos marcadores colados à
   cidade). A camada **Cidades** esconde tudo isso.
+- **Metrópoles:** a partir de 300 mil habitantes, a cidade passa a ser uma metrópole em escala
+  real, na Fantasia e no Real: com 13 milhões são uns 36 km de largura e mais de 500 mil
+  construções, com bairros nomeados, avenidas, anéis viários, parques e prédios marcantes. De longe
+  aparece a mancha urbana inteira; ao aproximar, os bairros, as ruas e cada casa, e o zoom vai
+  mais fundo que nas outras cidades. As ruas e avenidas próprias da cidade param na água larga e
+  cruzam rios estreitos por pontes. As cidades menores que ficam dentro da mancha passam a ser um
+  nome dentro dela. A prévia em **Editar povoado** e o **Mapa da região** da ficha mostram a
+  metrópole vista de cima, com a largura e o número aproximado de construções (sem vista de rua).
+  A **População** aceita o número por extenso, como "13 milhões" ou "800 mil".
 - **Território de um estado ou de uma cidade:** passe o mouse sobre o nome de um estado, ou sobre
   o nome ou o ponto de uma cidade, e a extensão dele fica destacada de leve, com contorno (no
   plano e no **Globo**). O território de uma cidade são as terras do estado dela mais próximas dela
@@ -1508,8 +1517,8 @@ inventados) e **estradas** entre elas.
   **Editar povoado**) e a cidade aparece sobre o terreno do mapa, no plano e no **Globo** (estilo
   Satélite). O mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o
   desenho não é idêntico ao da prévia da ficha, e não há cais). A escala passa a ser em metros. A
-  cidade aparece bem maior que no mapa-múndi (uns 33 km de largura), então a régua de medir e a
-  escala em km não valem para ela. Longe de cidades, o zoom do mapa plano para no limite de
+  cidade abaixo de 300 mil habitantes aparece bem maior que no mapa-múndi (uns 33 km de largura),
+  então a régua de medir e a escala em km não valem para ela. Longe de cidades, o zoom do mapa plano para no limite de
   sempre. Com as ruas na tela, arrastar passeia por elas (para mudar a cidade de lugar, afaste um
   pouco).
 - **Traçado e bairros:** toda casa e todo prédio tem a porta voltada para uma rua, com uma

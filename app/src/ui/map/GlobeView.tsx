@@ -630,6 +630,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     return [u * COLS, Math.max(0, Math.min(ROWS - 0.001, v * ROWS))] as const;
   };
 
+  /** A célula do mapa no meio da tela. */
+  const centerCell = (): [number, number] | null => {
+    const cell = unproject(size.current.w / 2, size.current.h / 2);
+    return cell ? [cell[0], cell[1]] : null;
+  };
+
   /** Desenha um quadro: a esfera no WebGL e os textos na camada 2D. */
   const draw = () => {
     frame.current = 0;
@@ -760,6 +766,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         project,
         pxPerCell,
         size: { w, h },
+        center: centerCell(),
+        again: request,
         daylight: (lon, lat) => {
           if (!f.night) return 1;
           const up =
@@ -1841,7 +1849,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     }
   };
   /** Só o planeta realista aguenta chegar até as ruas. */
-  const maxZoom = () => (onPlanet.current ? GLOBE_MAX_ZOOM : 6);
+  const maxZoom = () => {
+    if (!onPlanet.current) return 6;
+    // sobre uma metrópole dá para chegar mais perto, até as casas
+    const mid = centerCell();
+    return GLOBE_MAX_ZOOM * ((mid && props.current.depthAt?.(mid[0], mid[1])) || 1);
+  };
   const zoom = (f: number) => {
     rot.current.zoom = Math.max(0.25, Math.min(maxZoom(), rot.current.zoom * f));
     request();

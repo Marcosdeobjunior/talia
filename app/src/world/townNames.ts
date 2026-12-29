@@ -21,6 +21,20 @@ const DISTRICTS: Record<DistrictKind, [fantasy: string, modern: string]> = {
   rural: ["Várzea|Campos de Cima|Sítios Novos|Roçado", "Zona Rural|Chácaras"],
 };
 
+/** O nome de uma rua qualquer, sempre o mesmo para o mesmo número. */
+export const streetName = (n: number, prefix: "Rua" | "Travessa") =>
+  `${prefix} ${STREETS[n % STREETS.length]!}${SUFFIXES[(n >>> 9) % SUFFIXES.length]!}`;
+
+const AREAS = "Vila|Jardim|Parque|Alto|Recanto|Chácara|Morro|Várzea".split("|");
+
+/** Um nome de bairro para cada número, sem repetir antes de algumas centenas. */
+export const areaName = (n: number) => {
+  const all = AREAS.length * STREETS.length;
+  // o passo é primo com o total: passa por todas as combinações antes de repetir
+  const k = (((n * 77) % all) + all) % all;
+  return `${AREAS[k % AREAS.length]!} ${STREETS[Math.floor(k / AREAS.length)]!}`;
+};
+
 export function townNames(rand: () => number, era?: "atual") {
   const shuffle = <T>(list: T[]) => {
     for (let i = list.length - 1; i > 0; i--) {

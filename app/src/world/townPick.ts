@@ -91,14 +91,16 @@ export function placeAt(v: VillageMap, at: Pt, city: string): Place | null {
   const building = v.buildings.find((b) => insidePoly(at, b.corners));
   if (building) {
     let all = found.get(v);
-    if (!all) found.set(v, (all = addresses(v)));
-    const { street, number } = all.get(building)!;
+    if (!all && !building.address) found.set(v, (all = addresses(v)));
+    const { street, number } = building.address ?? all!.get(building)!;
     const tipo = typeOf(building, v.era);
     const address = street ? `${street} ${number}` : `nº ${number}`;
     const district = v.districts[building.district ?? 0]?.name;
+    // numa metrópole o nome da rua se repete: o bairro entra no título
+    const where = building.address ? `${building.address.district}, ${city}` : city;
     return {
       kind: "construcao",
-      title: `${tipo}, ${address} (${city})`,
+      title: `${tipo}, ${address} (${where})`,
       tipo,
       description: [address, district, city].filter(Boolean).join(" · "),
     };

@@ -9,6 +9,8 @@ import {
   DEEP_S,
   patchAlpha,
   zoomStep,
+  cityDepth,
+  metroCells,
 } from "./zoom";
 
 const size = { w: 1200, h: 800 };
@@ -97,5 +99,24 @@ describe("cidade maior que o quadro comum", () => {
     expect(big.w).toBeCloseTo(small.w * 2);
     expect(big.x + big.w / 2).toBeCloseTo(small.x + small.w / 2);
     expect(big.y + big.h / 2).toBeCloseTo(small.y + small.h / 2);
+  });
+});
+
+describe("metrópole no mapa", () => {
+  const half = 2.3;
+  const sp = { x: 100, y: 100, half, depth: cityDepth(13_000_000) };
+  const view = { s: 3000, x: -100 * 3000 + 500, y: -100 * 3000 + 400 };
+
+  it("é bem maior que uma cidade grande, mas não toma o continente", () => {
+    expect(metroCells(13_000_000)).toBeGreaterThan(1.2);
+    expect(metroCells(13_000_000)).toBeLessThan(2.2);
+  });
+
+  it("deixa aproximar até as casas em qualquer ponto dela", () => {
+    const step = { view, factor: 100, mx: 900, my: 700, min: 1, max: 30 };
+    const next = zoomStep({ ...step, burgs: [sp] });
+    expect(next.s).toBeGreaterThan(CITY_MAX_S * 5);
+    expect([next.mx, next.my]).toEqual([900, 700]);
+    expect(zoomStep({ ...step, burgs: [{ x: 100, y: 100 }] }).s).toBeLessThanOrEqual(CITY_MAX_S);
   });
 });

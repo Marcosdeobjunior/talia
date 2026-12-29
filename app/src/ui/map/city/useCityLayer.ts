@@ -12,10 +12,23 @@ import type { Wonder } from "../../../world/buildingModels";
 import type { Sector } from "../../../world/economy";
 import { smooth, type Pt } from "../../../world/geom";
 import { placeAt, type Place } from "../../../world/townPick";
+import { METRO_FROM, metroHalf, metroPiece, planMetro, dryCenter } from "../../../world/metro";
 import { generateVillage, MAP_H, MAP_W, townFrame, type VillageMap } from "../../../world/village";
 import { COLS, ROWS, type Burg, type Derived, type WorldMap } from "../../../world/worldgen";
 import { drawCityLabels, METRES_PER_UNIT, paintBridges, paintCity } from "./draw";
-import { CITY_CELLS, cityAlpha, citiesInView, cityRect, DEEP_S, type View } from "./zoom";
+import { drawMetro, drawMetroLabels, type Affine, type MetroEntry } from "./metroDraw";
+import {
+  CITY_CELLS,
+  cityAlpha,
+  cityDepth,
+  citiesInView,
+  cityRect,
+  cityUnit,
+  DEEP_S,
+  metroAlpha,
+  townShown,
+  type View,
+} from "./zoom";
 
 /** Largura máxima de uma miniatura (px). */
 const THUMB = 1024;
@@ -31,7 +44,8 @@ export function useCityLayer(
   derived: Derived,
   notes: readonly Note[],
   /** Máscara de água sob a cidade, no planeta desenhado (null sem WebGL2). */
-  water: ((b: Burg, stretch: number, frame: Frame) => HTMLCanvasElement | null) | null,
+  water:
+    ((b: Burg, stretch: number, frame: Frame, per?: number) => HTMLCanvasElement | null) | null,
   /** A vocação e a maravilha de cada cidade. */
   about?: (b: Burg) => { sector?: Sector; wonder?: Wonder },
 ) {
@@ -81,16 +95,124 @@ export function useCityLayer(
   useEffect(() => {
     for (const cache of [villages, images, thumbs]) cache.current.clear();
   }, [water]);
+  /** As metrópoles (a maior por último, por cima). */
+  const metros = useMemo(
+    () =>
+      map.burgs
+        .map((b) => ({ burg: b, population: options(b).geo?.population ?? 0 }))
+        .filter((c) => c.population >= METRO_FROM)
+        .sort((a, b) => a.population - b.population)
+        .map((c) => ({
+          ...c,
+          unit: cityUnit(c.population),
+          half: metroHalf(c.population) * cityUnit(c.population),
+        })),
+    [map, options],
+  );
+  /** Cidades engolidas pela mancha de uma metrópole: viram um nome dentro dela. */
+  const absorbed = useMemo(() => {
+    const own = new Set(metros.map((c) => c.burg.id));
+    return new Map(
+      map.burgs.flatMap((b) => {
+        const into = own.has(b.id)
+          ? undefined
+          : metros.find(
+              (c) => Math.hypot(wrap(b.x - c.burg.x), b.y - c.burg.y) < c.half / METRO_MARGIN,
+            );
+        return into ? [[b.id, into.burg.id] as const] : [];
+      }),
+    );
+  }, [map, metros]);
+  const plans = useRef(new Map<string, MetroEntry>());
+  useEffect(() => plans.current.clear(), [water]);
+  /** O plano da metrópole, do cache ou feito agora. */
+  const metroOf = useCallback(
+    (b: Burg, stretch: number): MetroEntry => {
+      const preview = options(b);
+      const population = preview.geo!.population!;
+      const unit = cityUnit(population);
+      const paths = (arms.get(b.id) ?? []).map((a) => ({
+        width: a.width,
+        points: a.points.map(([x, y]): Pt => [(x - b.x) / (unit * stretch), (y - b.y) / unit]),
+      }));
+      const id = `${b.x},${b.y}|${!!water}|${stretch}|${JSON.stringify(preview)}|${paths.length}`;
+      return kept(plans.current, id, KEEP_METROS, () => {
+        const half = metroHalf(population);
+        const frame = { ...townFrame(), width: half * 2, height: half * 2 };
+        const mask = water?.(b, stretch, frame, 1 / unit);
+        const wet = mask ? wetIn(mask, frame) : null;
+        const geo = preview.geo!;
+        return {
+          id,
+          overview: {},
+          plan: planMetro({
+            seed: preview.seed,
+            population,
+            era: geo.era,
+            style: geo.style,
+            sector: geo.sector,
+            wonder: geo.wonder,
+            walls: preview.walls,
+            citadel: preview.citadel,
+            paths,
+            wet: wet ? ([x, y]) => wet([x + half, y + half]) : undefined,
+          }),
+        };
+      });
+    },
+    [options, water, arms],
+  );
+  /** As cidades vizinhas que viraram parte desta metrópole. */
+  const swallowed = useCallback(
+    (c: { burg: Burg; unit: number }, stretch: number) =>
+      map.burgs
+        .filter((b) => absorbed.get(b.id) === c.burg.id)
+        .map((b) => ({
+          name: b.name,
+          at: [wrap(b.x - c.burg.x) / (c.unit * stretch), (b.y - c.burg.y) / c.unit] as Pt,
+        })),
+    [map, absorbed],
+  );
   /** Quantas vezes o desenho de cada cidade é maior que o comum. */
   const scales = useMemo(
     () => new Map(map.burgs.map((b) => [b.id, townFrame(options(b).geo?.population).scale])),
     [map, options],
   );
   const scaleOf = useCallback((b: Burg) => scales.get(b.id) ?? 1, [scales]);
-  /** Onde está o meio da cidade desenhada: o zoom vai para lá, e não para a água ao lado. */
+  /**
+   * Onde está o meio da cidade desenhada (o zoom vai para lá, e não para a água ao
+   * lado) e, numa metrópole, até onde ela vai e quanto se pode aproximar.
+   */
   const centerOf = useCallback(
-    (b: Burg) => centers.current.get(`${b.id}|${b.x},${b.y}`) ?? { x: b.x, y: b.y },
-    [],
+    (b: Burg): { x: number; y: number; half?: number; depth?: number } => {
+      const metro = metros.find((c) => c.burg.id === b.id);
+      if (metro) return { x: b.x, y: b.y, half: metro.half, depth: cityDepth(metro.population) };
+      return centers.current.get(`${b.id}|${b.x},${b.y}`) ?? { x: b.x, y: b.y };
+    },
+    [metros],
+  );
+  /** Para onde voar (no mapa plano) para ver as ruas: ponto em células e zoom. */
+  const streetView = useCallback(
+    (b: Burg): { x: number; y: number; s: number } => {
+      const metro = metros.find((c) => c.burg.id === b.id);
+      if (!metro) return { ...centerOf(b), s: 1800 / scaleOf(b) };
+      // o centro pode cair num rio: chega na terra firme mais próxima
+      const [x, y] = dryCenter(metroOf(metro.burg, 1).plan);
+      return { x: b.x + x * metro.unit, y: b.y + y * metro.unit, s: 1.2 / metro.unit };
+    },
+    [metros, scaleOf, centerOf, metroOf],
+  );
+  /** Quantas vezes mais perto que o normal se pode chegar neste ponto do mapa. */
+  const depthAt = useCallback(
+    (x: number, y: number) =>
+      metros.reduce(
+        (best, c) =>
+          Math.abs(wrap(x - c.burg.x)) < c.half * 1.5 && Math.abs(y - c.burg.y) < c.half
+            ? Math.max(best, cityDepth(c.population))
+            : best,
+        1,
+      ),
+    [metros],
   );
   /** A cidade desenhada, do cache ou pintada agora, na resolução pedida por `width` (px). */
   const cityOf = useCallback(
@@ -131,10 +253,26 @@ export function useCityLayer(
       size: { w: number; h: number },
       look: Look,
       scale: boolean,
+      again?: () => void,
     ) => {
       const alpha = cityAlpha(view.s);
-      if (alpha <= 0) return;
-      const shown = citiesInView(view, size, map.burgs, scaleOf);
+      const big = metros.filter((c) => {
+        const x = c.burg.x * view.s + view.x;
+        const y = c.burg.y * view.s + view.y;
+        const r = c.half * view.s;
+        return (
+          metroAlpha(view.s, c.population) > 0 &&
+          x + r > 0 &&
+          x - r < size.w &&
+          y + r > 0 &&
+          y - r < size.h
+        );
+      });
+      if (alpha <= 0 && !big.length) return;
+      const small = map.burgs.filter(
+        (b) => !absorbed.has(b.id) && !metros.some((c) => c.burg.id === b.id),
+      );
+      const shown = alpha > 0 ? citiesInView(view, size, small, scaleOf) : [];
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.imageSmoothingQuality = "high";
@@ -146,6 +284,10 @@ export function useCityLayer(
         for (const b of shown) {
           const r = cityRect(b, view, scaleOf(b));
           ctx.rect(r.x, r.y, r.w, r.h);
+        }
+        for (const c of big) {
+          const r = c.half * view.s;
+          ctx.rect(c.burg.x * view.s + view.x - r, c.burg.y * view.s + view.y - r, r * 2, r * 2);
         }
         ctx.clip("evenodd");
         for (const shift of [-COLS, 0, COLS])
@@ -168,6 +310,33 @@ export function useCityLayer(
           }
         ctx.restore();
       }
+      let pending = false;
+      for (const c of big) {
+        const entry = metroOf(c.burg, 1);
+        const unit = view.s * c.unit;
+        const t = {
+          a: unit,
+          b: 0,
+          c: 0,
+          d: unit,
+          e: c.burg.x * view.s + view.x,
+          f: c.burg.y * view.s + view.y,
+        };
+        ctx.globalAlpha = metroAlpha(view.s, c.population);
+        pending = drawMetro(ctx, entry, look, t, size) || pending;
+        // antes disso o nome ainda é o do mapa-múndi
+        if (townShown(view.s))
+          drawMetroLabels(ctx, entry.plan, look, t, size, c.burg.name, swallowed(c, 1));
+        onScreen.current.set(c.burg.id, {
+          burg: c.burg,
+          metro: entry,
+          stretch: 1,
+          px: unit,
+          unit: c.unit,
+        });
+      }
+      if (pending) again?.();
+      ctx.globalAlpha = alpha;
       for (const b of shown) {
         const r = cityRect(b, view, scaleOf(b));
         const city = cityOf(b, look, 1, view.s * CITY_CELLS * window.devicePixelRatio);
@@ -181,15 +350,19 @@ export function useCityLayer(
           village: city.village,
           stretch: 1,
           px: view.s * (CITY_CELLS / MAP_W),
+          unit: CITY_CELLS / MAP_W,
         });
         ctx.drawImage(city.image, r.x, r.y, r.w, r.h);
         drawCityLabels(ctx, city.village, r, b.name, look);
       }
       // antes disso vale a escala em km do mapa
-      if (scale && shown.length && view.s > DEEP_S) metreScale(ctx, view.s, size);
+      if (scale && (shown.length || big.length) && view.s > DEEP_S) {
+        const mid = [(size.w / 2 - view.x) / view.s, (size.h / 2 - view.y) / view.s] as const;
+        metreScale(ctx, view.s, size, CITY_CELLS / MAP_W / depthAt(...mid));
+      }
       ctx.restore();
     },
-    [map, derived, roads, spans, cityOf, scaleOf],
+    [map, derived, roads, spans, cityOf, scaleOf, metros, absorbed, metroOf, swallowed, depthAt],
   );
   /**
    * As mesmas cidades sobre o globo: perto o bastante, a superfície é quase
@@ -198,7 +371,7 @@ export function useCityLayer(
   const drawOnGlobe = useCallback(
     (ctx: CanvasRenderingContext2D, globe: GlobeSurface) => {
       const alpha = cityAlpha(globe.pxPerCell);
-      if (alpha <= 0) return;
+      if (alpha <= 0 && !metros.some((c) => metroAlpha(globe.pxPerCell, c.population) > 0)) return;
       const cell = (2 * Math.PI) / COLS;
       const width = CITY_CELLS * cell;
       const height = width * (MAP_H / MAP_W);
@@ -216,7 +389,75 @@ export function useCityLayer(
         });
         globeBridges(ctx, globe, roads, spans, derived.era);
       }
-      for (const b of map.burgs) {
+      let pending = false;
+      for (const c of metros) {
+        const fade = metroAlpha(globe.pxPerCell, c.population);
+        if (fade <= 0) continue;
+        const b = c.burg;
+        const lat = Math.PI / 2 - (b.y / ROWS) * Math.PI;
+        const stretch = Math.min(4, Math.round(20 / Math.cos(lat)) / 20);
+        // a superfície é curva: a conta parte do ponto da cidade que está no meio da tela
+        const mid = globe.center;
+        const inside =
+          !!mid &&
+          Math.abs(wrap(mid[0] - b.x)) < c.half * stretch &&
+          Math.abs(mid[1] - b.y) < c.half;
+        const [ax, ay] = inside ? mid : [b.x, b.y];
+        const ux = wrap(ax - b.x) / (c.unit * stretch);
+        const uy = (ay - b.y) / c.unit;
+        const reach = Math.max(1, Math.hypot(globe.size.w, globe.size.h) / 2);
+        const long = Math.min(metroHalf(c.population), reach / (globe.pxPerCell * c.unit));
+        const lonA = (ax / COLS) * 2 * Math.PI - Math.PI;
+        const latA = Math.PI / 2 - (ay / ROWS) * Math.PI;
+        const o = globe.project(lonA, latA);
+        const east = globe.project(lonA + long * c.unit * stretch * cell, latA);
+        const north = globe.project(lonA, latA + long * c.unit * cell);
+        if (!o || !east || !north || o.depth < 0.35) continue;
+        const a = (east.x - o.x) / long;
+        const bb = (east.y - o.y) / long;
+        const cc = (o.x - north.x) / long;
+        const d = (o.y - north.y) / long;
+        const t: Affine = {
+          a,
+          b: bb,
+          c: cc,
+          d,
+          e: o.x - (a * ux + cc * uy),
+          f: o.y - (bb * ux + d * uy),
+        };
+        const far = c.half * globe.pxPerCell * 1.6;
+        if (!inside && (o.x + far < 0 || o.x - far > globe.size.w)) continue;
+        if (!inside && (o.y + far < 0 || o.y - far > globe.size.h)) continue;
+        const entry = metroOf(b, stretch);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const day = globe.daylight(lonA, latA);
+        if (day < 1) ctx.filter = `brightness(${0.25 + 0.75 * day})`;
+        pending = drawMetro(ctx, entry, "satelite", t, globe.size) || pending;
+        ctx.filter = "none";
+        if (townShown(globe.pxPerCell))
+          drawMetroLabels(
+            ctx,
+            entry.plan,
+            "satelite",
+            t,
+            globe.size,
+            b.name,
+            swallowed(c, stretch),
+          );
+        ctx.restore();
+        onScreen.current.set(b.id, {
+          burg: b,
+          metro: entry,
+          stretch,
+          px: globe.pxPerCell * c.unit,
+          unit: c.unit,
+        });
+        drawn = true;
+      }
+      if (pending) globe.again?.();
+      for (const b of alpha > 0 ? map.burgs : []) {
+        if (absorbed.has(b.id) || metros.some((c) => c.burg.id === b.id)) continue;
         const lon = (b.x / COLS) * 2 * Math.PI - Math.PI;
         const lat = Math.PI / 2 - (b.y / ROWS) * Math.PI;
         const c = globe.project(lon, lat);
@@ -252,6 +493,7 @@ export function useCityLayer(
           village: city.village,
           stretch,
           px: globe.pxPerCell * (CITY_CELLS / MAP_W),
+          unit: CITY_CELLS / MAP_W,
         });
         const h = wide * (MAP_H / MAP_W);
         ctx.globalAlpha = alpha;
@@ -264,38 +506,71 @@ export function useCityLayer(
         );
         drawn = true;
       }
-      if (drawn && globe.pxPerCell > DEEP_S) metreScale(ctx, globe.pxPerCell, globe.size);
+      if (drawn && globe.pxPerCell > DEEP_S) {
+        const unit = globe.center
+          ? CITY_CELLS / MAP_W / depthAt(...globe.center)
+          : CITY_CELLS / MAP_W;
+        metreScale(ctx, globe.pxPerCell, globe.size, unit);
+      }
       ctx.restore();
     },
-    [map, derived, roads, spans, cityOf, scaleOf],
+    [map, derived, roads, spans, cityOf, scaleOf, metros, absorbed, metroOf, swallowed, depthAt],
   );
   /** A casa ou a rua sob o ponto do mapa, se o desenho já as mostra. */
   const pick = useCallback(
     (x: number, y: number): { burg: Burg; place: Place } | null => {
-      const unit = CITY_CELLS / MAP_W;
-      for (const b of map.burgs) {
+      // as metrópoles primeiro: as vizinhas fazem parte delas
+      const order = [...map.burgs].sort(
+        (a, b) =>
+          Number(!!onScreen.current.get(b.id)?.metro) - Number(!!onScreen.current.get(a.id)?.metro),
+      );
+      for (const b of order) {
         const drawn = onScreen.current.get(b.id);
         // longe, uma casa é um ponto: o clique é na cidade, não nela
         if (!drawn || drawn.px < 0.4 || drawn.burg.x !== b.x || drawn.burg.y !== b.y) continue;
-        const dx = ((((x - b.x) % COLS) + COLS * 1.5) % COLS) - COLS / 2;
-        const { village, stretch } = drawn;
-        const place = placeAt(
-          village,
-          [village.width / 2 + dx / (unit * stretch), village.height / 2 + (y - b.y) / unit],
-          b.name,
-        );
+        const { village, metro, stretch, unit } = drawn;
+        const at: Pt = [wrap(x - b.x) / (unit * stretch), (y - b.y) / unit];
+        let place: Place | null;
+        if (metro) {
+          // o trecho fixo em volta do clique
+          const box = {
+            x: Math.floor(at[0] / PICK) * PICK,
+            y: Math.floor(at[1] / PICK) * PICK,
+            w: PICK,
+            h: PICK,
+          };
+          place = placeAt(metroPiece(metro.plan, box), [at[0] - box.x, at[1] - box.y], b.name);
+        } else
+          place = placeAt(
+            village!,
+            [village!.width / 2 + at[0], village!.height / 2 + at[1]],
+            b.name,
+          );
         if (place) return { burg: b, place };
       }
       return null;
     },
     [map],
   );
-  return [draw, centerOf, drawOnGlobe, scaleOf, pick] as const;
+  return [draw, centerOf, drawOnGlobe, streetView, pick, depthAt] as const;
 }
+
+/** Metade do lado de uma metrópole para o raio dela (ver `metroHalf`). */
+const METRO_MARGIN = 1.35;
+/** Lado do trecho montado para saber o que foi clicado numa metrópole. */
+const PICK = 320;
+/** Planos de metrópole na memória (cada um com a imagem da cidade inteira). */
+const KEEP_METROS = 4;
+
+/** Diferença de colunas pelo caminho mais curto em volta do planeta. */
+const wrap = (dx: number) => (((dx % COLS) + COLS * 1.5) % COLS) - COLS / 2;
 
 interface Drawn {
   burg: Burg;
-  village: VillageMap;
+  village?: VillageMap;
+  metro?: MetroEntry;
+  /** Células por unidade do desenho. */
+  unit: number;
   stretch: number;
   /** Pixels de tela por unidade do desenho. */
   px: number;
@@ -321,6 +596,10 @@ export interface GlobeSurface {
   /** Pixels de tela por célula do mapa, no centro. */
   pxPerCell: number;
   size: { w: number; h: number };
+  /** O ponto do mapa (células) no meio da tela. */
+  center?: [number, number] | null;
+  /** Ainda falta detalhe: desenhar de novo. */
+  again?(): void;
   /** 0 (noite) a 1 (dia) no ponto. */
   daylight(lon: number, lat: number): number;
 }
@@ -470,8 +749,10 @@ function metreScale(
   ctx: CanvasRenderingContext2D,
   pxPerCell: number,
   size: { w: number; h: number },
+  /** Células por unidade do desenho. */
+  unit: number,
 ) {
-  const metresPerPx = (METRES_PER_UNIT * MAP_W) / (pxPerCell * CITY_CELLS);
+  const metresPerPx = METRES_PER_UNIT / (pxPerCell * unit);
   const target = metresPerPx * 120;
   const step = 10 ** Math.floor(Math.log10(target));
   const nice = (target / step >= 5 ? 5 : target / step >= 2 ? 2 : 1) * step;

@@ -8,11 +8,14 @@ import {
   ELEMENTS,
   GROUPS,
   groupFor,
+  parsePopulation,
   SETTLEMENT_TYPES,
   settlementInfo,
   sizeFor,
   type ElementKey,
 } from "../../world/settlement";
+import { METRO_FROM } from "../../world/metro";
+import { MetroPortrait } from "../world/MetroPortrait";
 import { validNoteImage } from "../../vault/vault";
 import { PlaceMap } from "../world/PlaceMap";
 import { EmblemArt } from "../world/EmblemArt";
@@ -77,10 +80,11 @@ export function BurgDialog({
     [burg, capital, heights, derived, noteFields, cultures],
   );
   const sector = economy?.main;
-  const preview = useMemo(() => {
+  const withSector = useMemo(() => {
     const geo = info.preview.geo && { ...info.preview.geo, sector, wonder };
-    return generateVillage({ ...info.preview, geo });
+    return { ...info.preview, geo };
   }, [info.preview, sector, wonder]);
+  const preview = useMemo(() => generateVillage(withSector), [withSector]);
   const [pos, setPos] = useState({ x: 140, y: 12 });
   const [min, setMin] = useState(false);
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -113,7 +117,7 @@ export function BurgDialog({
     onFields({ elementos: [...next].join(","), mapa: serializeMapOptions(preview) });
   };
   const setPopulation = (raw: string) => {
-    const n = Math.max(1, Math.round(Number(raw.replace(/[^\d]/g, "")) || 0));
+    const n = parsePopulation(raw);
     if (!n || n === info.population) return;
     const patch: Record<string, string> = {
       populacao: String(n),
@@ -342,11 +346,17 @@ export function BurgDialog({
                 Ver na ficha
               </button>
             </div>
-            <PlaceMap map={preview} name={burg.name} />
-            <p className="burg-preview-style">
-              {ARCH_STYLES[preview.style]} · {preview.buildings.length} construções para{" "}
-              {info.population.toLocaleString("pt-BR")} habitantes
-            </p>
+            {info.population >= METRO_FROM ? (
+              <MetroPortrait options={withSector} name={burg.name} />
+            ) : (
+              <>
+                <PlaceMap map={preview} name={burg.name} />
+                <p className="burg-preview-style">
+                  {ARCH_STYLES[preview.style]} · {preview.buildings.length} construções para{" "}
+                  {info.population.toLocaleString("pt-BR")} habitantes
+                </p>
+              </>
+            )}
           </div>
           <footer>
             <button type="button" className="btn ghost sm" onClick={onOpenNote}>

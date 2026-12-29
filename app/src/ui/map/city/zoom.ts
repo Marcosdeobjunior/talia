@@ -3,9 +3,28 @@
  * desenhada bem maior que o real (0,8 célula, uns 44 km), para surgir antes de
  * o relevo (cerca de 10 km por ponto) virar um borrão.
  */
+import { METRO_FROM, metroRadius } from "../../../world/metro";
+import { townRadius } from "../../../world/townPlan";
+import { MAP_W } from "../../../world/village";
 
 /** Largura da cidade no mapa, em células (a altura segue o desenho, 640×400). */
 export const CITY_CELLS = 0.8;
+/** Raio de uma metrópole no mapa, em células: cresce bem mais devagar que o real. */
+export const metroCells = (population: number) =>
+  ((townRadius(METRO_FROM) * CITY_CELLS) / MAP_W) *
+  (Math.min(40e6, population) / METRO_FROM) ** 0.3;
+
+/** Quantas células mede uma unidade do desenho da cidade. */
+export const cityUnit = (population: number) =>
+  population >= METRO_FROM ? metroCells(population) / metroRadius(population) : CITY_CELLS / MAP_W;
+
+/** Quantas vezes mais perto se chega numa cidade, para as casas terem o mesmo tamanho. */
+export const cityDepth = (population: number) => CITY_CELLS / MAP_W / cityUnit(population);
+
+/** 0 a 1: a metrópole aparece quando já ocupa um pedaço visível da tela. */
+export const metroAlpha = (s: number, population: number) =>
+  ramp(2 * s * metroCells(population), 24, 36);
+
 /** Zoom máximo (pixels por célula), só perto de uma cidade. */
 export const CITY_MAX_S = 4000;
 /** Zoom máximo do globo realista (o raio é o menor lado da tela vezes isto). */
@@ -76,7 +95,8 @@ export function zoomStep(o: {
   factor: number;
   mx: number;
   my: number;
-  burgs: readonly Place[];
+  /** `half`: metade do lado de uma metrópole (células); `depth`: ver `cityDepth`. */
+  burgs: readonly (Place & { half?: number; depth?: number })[];
   min: number;
   max: number;
 }): { s: number; mx: number; my: number } {
@@ -84,23 +104,28 @@ export function zoomStep(o: {
   const wanted = Math.max(o.min, view.s * o.factor);
   const free = { s: wanted, mx, my };
   if (o.factor <= 1 || wanted <= o.max) return free;
-  let best: { x: number; y: number } | null = null;
+  let best: { x: number; y: number; half?: number; depth?: number } | null = null;
   let distance = Infinity;
   for (const burg of o.burgs) {
     const r = cityRect(burg, view);
     const x = r.x + r.w / 2;
     const y = r.y + r.h / 2;
     const d = Math.hypot(x - mx, y - my);
+    const reach = (burg.half ?? 0) * view.s;
+    const inMetro = !!burg.half && Math.abs(x - mx) <= reach && Math.abs(y - my) <= reach;
     // sobre o desenho da cidade, ou perto do ponto dela
-    const near = d <= NEAR || (Math.abs(x - mx) <= r.w / 2 && Math.abs(y - my) <= r.h / 2);
-    if (near && d < distance) {
-      distance = d;
-      best = { x, y };
+    const near =
+      inMetro || d <= NEAR || (Math.abs(x - mx) <= r.w / 2 && Math.abs(y - my) <= r.h / 2);
+    // dentro de uma metrópole, é ela que vale
+    const rank = inMetro ? d - 1e9 : d;
+    if (near && rank < distance) {
+      distance = rank;
+      best = { x, y, half: burg.half, depth: burg.depth };
     }
   }
   if (!best) return { s: Math.max(o.max, view.s), mx, my };
-  const s = Math.min(CITY_MAX_S, wanted);
+  const s = Math.min(CITY_MAX_S * (best.depth ?? 1), wanted);
   // já com as ruas abertas, o ponteiro escolhe o trecho
-  if (view.s * CITY_CELLS > NEAR * 3) return { s, mx, my };
+  if (view.s * Math.max(CITY_CELLS, best.half ?? 0) > NEAR * 3) return { s, mx, my };
   return { s, mx: best.x, my: best.y };
 }
