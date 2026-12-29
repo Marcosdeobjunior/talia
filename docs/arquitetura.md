@@ -628,10 +628,15 @@ direções e bustrofédon).
   do mundo inteiro que serve de fundo às outras vistas (minimapa, Atlas, prévia da pintura); com
   ela, o desenho do satélite em CPU (`bakeAsync`) só roda sem WebGL2 ou se o planeta falhar. A
   exportação usa `renderFlat`, num contexto fora da tela.
-- Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando a cidade aparece, até onde
+- Cidades de longe: o próprio shader do planeta pinta a área construída (`urban` em `shader.ts`,
+  com os dados de `planet/towns.ts`: direção e raio, até `MAX_TOWNS`), então ela recebe a mesma luz,
+  as nuvens e o recorte pela água. Vale para o globo, o mapa plano, a foto e a exportação.
+- Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
   se aproxima (`CITY_MAX_S`, só perto de uma cidade) e onde o zoom ancora; `useCityLayer` gera a
-  mesma cidade da ficha (`settlementInfo` + `generateVillage`) e `draw.ts` a pinta uma vez, guardada
-  em cache. Acima de `DEEP_S` as linhas do mapa-múndi saem.
+  cidade da ficha sem mar e rio próprios, e `draw.ts` pinta só o que se constrói (fundo
+  transparente), tirando o que cai na máscara de água do mapa (`FlatOptions.water`, o mesmo shader;
+  `onLand.ts`). Perto, o shader estreita os leitos para o rio não cobrir a cidade. Acima de `DEEP_S`
+  as linhas do mapa-múndi saem.
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,

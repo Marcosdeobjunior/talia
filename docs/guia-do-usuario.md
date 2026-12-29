@@ -1489,21 +1489,27 @@ inventados) e **estradas** entre elas.
   mesmo do globo, desenhado pela placa de vídeo: num mundo novo aparece “Preparando o planeta…” e,
   depois de mudar o terreno, “Atualizando o planeta…”. Num computador sem WebGL2 não há o
   alternador, e o Satélite usa o desenho comum.
+- **Cidades em qualquer zoom:** toda cidade aparece no mapa (plano e globo) desde o planeta
+  inteiro, como um ponto e, no Satélite e no Mapa, uma área construída desenhada no próprio relevo.
+  Capitais têm nome sempre; os outros nomes surgem ao aproximar.
 - **Ruas das cidades:** aproxime com a roda sobre uma cidade (ou use **Ver as ruas no mapa** em
-  **Editar povoado**) e ela se abre, com casas e prédios, ruas, rio, cais, muralha e praça — a mesma
-  da prévia da ficha. A escala passa a ser em metros. A cidade aparece bem maior que no mapa-múndi
+  **Editar povoado**) e aparecem casas e prédios, ruas, muralha e praça sobre o terreno do mapa: o
+  mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o desenho não é
+  idêntico ao da prévia da ficha, e não há cais). A escala passa a ser em metros. A cidade aparece bem maior que no mapa-múndi
   (uns 33 km de largura), então a régua de medir e a escala em km não valem para ela. Longe de
   cidades, o zoom para no limite de sempre. Com as ruas na tela, arrastar passeia por elas (para
   mudar a cidade de lugar, afaste um pouco).
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
-  início; somem sozinhas ao aproximar). **☾ Dia e noite** mostra o lado escuro com as **luzes das
+  início; somem sozinhas ao aproximar). **☀ Sol** liga o dia e a noite, mostrando o lado escuro com as **luzes das
   cidades** (mais fortes nas capitais). Na primeira vez (e depois de mudar o terreno) o app prepara
   o planeta: num mundo novo aparece “Preparando o planeta…”, a primeira versão sai em segundos e a
   completa em um minuto ou mais; o resultado fica guardado no projeto. Ao pintar o terreno no globo, o desenho
   comum acompanha o pincel.
 - **No globo, demais estilos:** o relevo é iluminado, o mar brilha com o sol, há atmosfera,
-  **nuvens** opcionais (☁) e **☾ Dia e noite**.
+  **nuvens** opcionais (☁) e **☀ Sol** (dia e noite).
+  Com o sol ligado, dois controles escolhem a posição dele (leste e oeste; norte e sul, como nas
+  estações), e ela fica guardada; desligado, o planeta fica todo iluminado.
 - **Em qualquer estilo do globo:** **◎** mostra o equador,
   os trópicos e os círculos polares com nome. Aparecem também os ícones dos marcadores (com nome de
   perto), as formações e os lagos. **Ir até…** procura cidade, reino, formação, lago ou marcador e

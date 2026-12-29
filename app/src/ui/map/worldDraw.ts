@@ -992,10 +992,10 @@ function drawCopy(
       if (sx < -50 || sy < -50 || sx > size.w + 50 || sy > size.h + 50) continue;
       const cap = o.capitals.has(b.id);
       const sel = o.selectedBurg === b.id;
-      // Sem zoom, nenhuma cidade; depois as capitais; as outras um pouco mais perto.
-      if (!sel && (!L1 || (!cap && !L2))) continue;
+      // Toda cidade aparece em qualquer zoom; o zoom traz os nomes e os detalhes.
       const meta = o.meta.get(b.id);
-      const r = dotRadius(meta?.population ?? 500, cap);
+      // no satélite o ponto é pequeno, para a área construída aparecer em volta
+      const r = dotRadius(meta?.population ?? 500, cap) * (sat && !cap ? 0.65 : 1);
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fillStyle = cap ? T.cityDark : T.cityLight;

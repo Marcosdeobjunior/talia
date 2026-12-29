@@ -14608,3 +14608,26 @@ tr:hover .lx-actions .icon-btn,
   transform: translateX(-50%);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
+.globe-sun {
+  position: absolute;
+  right: 56px;
+  bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 210px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--fg);
+  font: 500 12px var(--font-ui);
+}
+.globe-sun label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.globe-sun input {
+  accent-color: var(--accent);
+}

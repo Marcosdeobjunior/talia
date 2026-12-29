@@ -13,6 +13,10 @@ export interface FlatOptions {
   /** Mapa de ruas em vez da foto de satélite. */
   streets: boolean;
   rivers: boolean;
+  /** Cidades (ver `townData`), desenhadas no relevo. */
+  towns?: Float32Array;
+  /** Só a máscara de água (branco), em vez do desenho. */
+  water?: boolean;
 }
 
 export interface FlatRenderer {
@@ -30,7 +34,7 @@ export function createFlatRenderer(
 ): FlatRenderer | null {
   const made = createPlanetProgram(canvas, FLAT_FRAGMENT);
   if (!made) return null;
-  const { gl, u, load } = made;
+  const { gl, u, load, setTowns } = made;
   const loc = {
     size: u("size"),
     center: u("center"),
@@ -65,8 +69,9 @@ export function createFlatRenderer(
         Math.PI / 2 - (y / ROWS) * Math.PI,
       );
       gl.uniform1f(loc.dpp, (2 * Math.PI) / (COLS * view.s * k));
-      gl.uniform1f(loc.look, o.streets ? 1 : 0);
+      gl.uniform1f(loc.look, o.water ? 2 : o.streets ? 1 : 0);
       gl.uniform1f(loc.rivers, o.rivers ? 1 : 0);
+      setTowns(o.towns);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     clear() {
@@ -125,6 +130,7 @@ export function usePlanetPhoto(
   seed: number,
   era: string,
   streets: boolean,
+  towns: Float32Array,
 ): PlanetPhoto | null {
   const [photo, setPhoto] = useState<PlanetPhoto | null>(null);
   useEffect(() => {
@@ -133,12 +139,13 @@ export function usePlanetPhoto(
     const size = { w: COLS * s, h: ROWS * s };
     // depois de a tela mostrar o que já tem
     const t = setTimeout(() => {
-      const canvas = renderFlat(result, { s, x: 0, y: 0 }, size, size, { streets, rivers: true });
+      const o = { streets, rivers: true, towns };
+      const canvas = renderFlat(result, { s, x: 0, y: 0 }, size, size, o);
       if (canvas) setPhoto({ canvas, result, seed, era });
     }, 30);
     return () => clearTimeout(t);
     // a semente e a época são as do resultado que chegou
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, streets]);
+  }, [result, streets, towns]);
   return photo;
 }

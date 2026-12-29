@@ -41,7 +41,9 @@ import { ClimateDialog } from "./ClimateDialog";
 import { GlobeView } from "./GlobeView";
 import { MapLoading } from "./MapLoading";
 import { useCityLayer } from "./city/useCityLayer";
-import { cityAlpha, DEEP_S, zoomStep } from "./city/zoom";
+import { CITY_CELLS, cityAlpha, DEEP_S, zoomStep } from "./city/zoom";
+import { townData } from "./planet/towns";
+import { MAP_H, MAP_W } from "../../world/village";
 import { createFlatRenderer, renderFlat, usePlanetPhoto, type FlatRenderer } from "./planet/flat";
 import { planetSupported } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
@@ -817,7 +819,15 @@ function WorldEditor({
   const wantPlanet = mode === "satelite" && planetSupported();
   const planet = usePlanet(map, derived, wantPlanet, mapBusy);
   const gpu = wantPlanet && (!!planet.result || planet.preparing);
-  const photo = usePlanetPhoto(planet.result, seed, derived.era, streets);
+  /** As cidades para o relevo desenhar a área construída delas. */
+  const towns = useMemo(
+    () =>
+      layers.cidades
+        ? townData(map.burgs, capitals, (id) => meta.get(id)?.population ?? 500)
+        : new Float32Array(0),
+    [map.burgs, capitals, meta, layers.cidades],
+  );
+  const photo = usePlanetPhoto(planet.result, seed, derived.era, streets, towns);
   const photoBase =
     wantPlanet && photo && photo.seed === seed && photo.era === derived.era ? photo.canvas : null;
   // planeta novo na tela: a prévia da pintura já não é precisa
@@ -1087,8 +1097,8 @@ function WorldEditor({
       c.width = w;
       c.height = h;
     }
-    renderer.draw(view, size.w, size.h, { streets, rivers: layers.rios });
-  }, [live, planet.result, view, size, streets, layers.rios, globe, poles]);
+    renderer.draw(view, size.w, size.h, { streets, rivers: layers.rios, towns });
+  }, [live, planet.result, view, size, streets, layers.rios, towns, globe, poles]);
   /** Aproximado além do mapa-múndi: só o relevo e as cidades. */
   const deep = view.s > DEEP_S;
   const drawnLayers = useMemo(
@@ -1109,7 +1119,18 @@ function WorldEditor({
         : layers,
     [deep, layers],
   );
-  const drawCities = useCityLayer(shown, derived, session.project.notes);
+  const underWater = useMemo(() => {
+    const result = planet.result;
+    if (!gpu || !result) return null;
+    /** A água sob o desenho da cidade, como o relevo a mostra. */
+    return (b: Burg) => {
+      const size = { w: MAP_W, h: MAP_H };
+      const zoom = MAP_W / CITY_CELLS;
+      const at = { s: zoom, x: MAP_W / 2 - b.x * zoom, y: MAP_H / 2 - b.y * zoom };
+      return renderFlat(result, at, size, size, { streets: false, rivers: true, water: true });
+    };
+  }, [gpu, planet.result]);
+  const drawCities = useCityLayer(shown, derived, session.project.notes, underWater);
   /** Visual das cidades: foto no Satélite, mapa de ruas no resto. */
   const cityLook = mode === "satelite" && !streets ? "satelite" : "mapa";
 
@@ -1209,7 +1230,17 @@ function WorldEditor({
       ...(visible && deep ? {} : opt.layers),
     };
     const terrain = live
-      ? renderFlat(planet.result!, outView, outSize, { w, h }, { streets, rivers: outLayers.rios })
+      ? renderFlat(
+          planet.result!,
+          outView,
+          outSize,
+          { w, h },
+          {
+            streets,
+            rivers: outLayers.rios,
+            towns,
+          },
+        )
       : null;
     if (terrain) ctx.drawImage(terrain, 0, 0, outSize.w, outSize.h);
     drawWorld(ctx, {

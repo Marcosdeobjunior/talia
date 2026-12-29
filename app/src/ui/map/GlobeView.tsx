@@ -14,6 +14,7 @@ import { drawWorld } from "./worldDraw";
 import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
 import { cloudAmount } from "./planet/camera";
+import { townData } from "./planet/towns";
 import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
 import { textOnPath } from "./mapText";
@@ -308,6 +309,21 @@ export function GlobeView(p: GlobeProps) {
 }
 
 /** Lembra uma preferência do globo neste computador; sem escolha, vale `initial`. */
+const SUN_KEY = "talia.globo.sol";
+
+/** A posição do sol que ficou guardada (graus), ou null se nunca foi mexida. */
+function storedSun(): { lon: number; lat: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SUN_KEY) ?? "null") as { lon: number; lat: number };
+    return Number.isFinite(s?.lon) && Number.isFinite(s?.lat) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Graus em −180…180. */
+const wrapDegrees = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
 function useGlobeFlag(key: string, initial: boolean) {
   const [v, setV] = useState(() => {
     try {
@@ -364,8 +380,20 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   const [clouds, setClouds] = useGlobeFlag("talia.globo.nuvens", satellite);
   const [refLines, setRefLines] = useGlobeFlag("talia.globo.linhas", false);
   const [query, setQuery] = useState("");
-  /** Longitude do sol no modo dia e noite (fica parada no planeta). */
-  const sunLon = useRef(-0.9);
+  /** Sol no modo dia e noite: parado no planeta, onde foi deixado nos controles. */
+  const [sun, setSun] = useState(storedSun);
+  const sunLon = useRef((sun?.lon ?? -52) * DEG);
+  const sunLat = useRef((sun?.lat ?? 12) * DEG);
+  /** Muda o sol (graus), guarda e redesenha. */
+  const moveSun = (lon: number, lat: number) => {
+    sunLon.current = lon * DEG;
+    sunLat.current = lat * DEG;
+    setSun({ lon, lat });
+    localStorage.setItem(SUN_KEY, JSON.stringify({ lon, lat }));
+    request();
+  };
+  /** Onde o sol está, em graus, para os controles. */
+  const sunDegrees = () => sun ?? { lon: Math.round(wrapDegrees(sunLon.current / DEG)), lat: 12 };
   /** Ao ligar a noite, o sol vai para trás: a noite aparece na hora. */
   const nightSun = () => rot.current.lon - (satellite ? 2.15 : 0.9);
   const drag = useRef<{
@@ -384,6 +412,11 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
   const labelHits = useRef<LabelHit[]>([]);
   /** Relógio das nuvens (ms), andado pelo requestAnimationFrame. */
   const clock = useRef(0);
+  /** As cidades, no formato do shader do planeta. */
+  const towns = useRef<Float32Array>(new Float32Array(0));
+  useEffect(() => {
+    towns.current = townData(p.map.burgs, p.capitals, (id) => p.meta.get(id)?.population ?? 500);
+  }, [p.map.burgs, p.capitals, p.meta]);
   // Último p (as funções de desenho são chamadas fora do render).
   const props = useRef(p);
   useEffect(() => {
@@ -606,13 +639,14 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         lat: rot.current.lat,
         radius: Math.min(w, h) * zoom * dpr,
         sun: f.night
-          ? { lon: sunLon.current, lat: 12 * DEG }
+          ? { lon: sunLon.current, lat: sunLat.current }
           : { lon: rot.current.lon - 0.75, lat: 14 * DEG },
         // de perto as nuvens rareiam, para ver o chão
         clouds: f.clouds ? cloudAmount(zoom) : 0,
         cloudTurn: clock.current / 500_000,
         rivers: props.current.layers.rios,
         grid: !!props.current.layers.grade,
+        towns: props.current.layers.cidades ? towns.current : undefined,
       });
       drawOverlay(o.getContext("2d")!, dpr, w, h);
       drawScale(Math.min(w, h) * zoom);
@@ -625,7 +659,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     gl.uniform1f(g.lat0, rot.current.lat);
     gl.uniform1f(g.night, f.night ? 1 : 0);
     const sl = sunLon.current;
-    const sLat = 12 * DEG;
+    const sLat = sunLat.current;
     gl.uniform3f(
       g.sun,
       Math.cos(sLat) * Math.cos(sl),
@@ -823,7 +857,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       });
       ctx.globalAlpha = 1;
     }
-    if (q.layers.cidades && L1) {
+    if (q.layers.cidades) {
       const prevCities = shownLabels.current;
       const burgs = [...q.map.burgs].sort(
         (a, b) => +prevCities.has("c:" + b.id) - +prevCities.has("c:" + a.id),
@@ -833,7 +867,6 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         if (!pt || pt.depth < 0.08) continue;
         const cap = q.capitals.has(b.id);
         const sel = q.selectedBurg === b.id;
-        if (!cap && !sel && !L2) continue;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, cap ? 4 : 2.6, 0, Math.PI * 2);
         ctx.fillStyle = cap ? "#2b2a26" : "#fffaf0";
@@ -1371,7 +1404,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       return;
     }
     glRef.current = g;
-    sunLon.current = nightSun();
+    if (!sun) sunLon.current = nightSun();
     const el = wrap.current!;
     const ro = new ResizeObserver(() => {
       size.current = { w: el.clientWidth, h: el.clientHeight };
@@ -1827,6 +1860,30 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         <span className="globe-scale-bar" />
         <span className="globe-scale-label" />
       </div>
+      {night && (
+        <div className="globe-sun" role="group" aria-label="Posição do sol">
+          <label>
+            Sol: leste e oeste
+            <input
+              type="range"
+              min={-180}
+              max={180}
+              value={sunDegrees().lon}
+              onChange={(e) => moveSun(Number(e.target.value), sunLat.current / DEG)}
+            />
+          </label>
+          <label>
+            Sol: norte e sul (estação)
+            <input
+              type="range"
+              min={-23}
+              max={23}
+              value={sunDegrees().lat}
+              onChange={(e) => moveSun(wrapDegrees(sunLon.current / DEG), Number(e.target.value))}
+            />
+          </label>
+        </div>
+      )}
       <div className="globe-tools">
         <button type="button" aria-label="Aproximar" onClick={() => zoom(1.25)}>
           +
@@ -1846,14 +1903,19 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         <button
           type="button"
           aria-pressed={night}
-          title={night ? "Luz de frente (sem noite)" : "Dia e noite, com as luzes das cidades"}
+          title={
+            night
+              ? "Desligar o sol (tudo iluminado)"
+              : "Ligar o sol (dia e noite, com as luzes das cidades)"
+          }
           className={night ? "on" : ""}
           onClick={() => {
-            if (!night) sunLon.current = nightSun();
+            // sem posição escolhida, o sol vai para trás: a noite aparece na hora
+            if (!night && !sun) sunLon.current = nightSun();
             setNight(!night);
           }}
         >
-          ☾
+          ☀
         </button>
         <button
           type="button"
