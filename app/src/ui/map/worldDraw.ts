@@ -80,7 +80,7 @@ export interface DrawOptions {
   furniture?: boolean;
   /**
    * Zoom em relação ao planeta inteiro (1 = 100%). Só no mapa na tela: de
-   * longe, só os nomes dos estados; os outros nomes e ícones aparecem aos poucos.
+   * longe, nenhum nome nem ícone; eles chegam ao aproximar.
    * Sem ele (imagens exportadas, atlas), tudo segue só o tamanho na tela.
    */
   zoomLevel?: number;
@@ -99,6 +99,10 @@ export interface DrawOptions {
     region: { x: number; y: number; w: number; h: number };
   } | null;
 }
+
+/** Zoom (1 = planeta inteiro) em que chegam cidades e maravilhas, e os demais marcadores. */
+export const ICONS_FROM = 2;
+export const MARKERS_FROM = 2.8;
 
 /** Quilômetros por célula (1° no equador de um planeta do tamanho da Terra). */
 
@@ -408,7 +412,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, o: DrawOptions) {
       ctx.fillStyle = "rgba(255,255,255,0.35)";
       ctx.fillRect(view.x, edge - 0.5, width, 1);
       const room = up ? edge : size.h - edge;
-      if (room > 26) {
+      if (room > 26 && (o.zoomLevel ?? Infinity) >= ICONS_FROM) {
         ctx.font = `600 12px ${SERIF}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -702,12 +706,12 @@ function drawCopy(
   ctx.restore();
 
   // Texto e marcadores em pixels de tela (tamanho fixo ao dar zoom).
-  // Níveis de detalhe: 1 = sem zoom (só estados), depois capitais e grandes
+  // Níveis de detalhe: sem zoom, nada escrito; depois estados, capitais e grandes
   // formações, depois cidades, ícones e rios, e o resto pelos limites de cada um.
   const rel = o.zoomLevel ?? Infinity;
-  // (O mapa abre em 150%: ainda só os estados.)
-  const L1 = rel >= 2;
-  const L2 = rel >= 2.8;
+  // (O mapa abre em 150%: ainda sem nomes.)
+  const L1 = rel >= ICONS_FROM;
+  const L2 = rel >= MARKERS_FROM;
   const L3 = rel >= 4;
   const toS = (x: number, y: number) => [x * view.s + view.x, y * view.s + view.y] as const;
   // Retângulos já ocupados por texto (nomes de reinos primeiro, depois cidades).
@@ -838,7 +842,7 @@ function drawCopy(
       ctx.fillText(l.name, sx, sy);
     }
   }
-  if (layers.rotulos) {
+  if (layers.rotulos && L1) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Os maiores primeiro; um nome não passa por cima do outro: curvo ao longo do
@@ -988,7 +992,8 @@ function drawCopy(
       if (o.towns && townShown(view.s)) continue;
       const cap = o.capitals.has(b.id);
       const sel = o.selectedBurg === b.id;
-      // Toda cidade aparece em qualquer zoom; o zoom traz os nomes e os detalhes.
+      // De longe, nenhum ícone: as cidades chegam ao aproximar.
+      if (!L1 && !sel) continue;
       const meta = o.meta.get(b.id);
       // no satélite o ponto é pequeno, para a área construída aparecer em volta
       const population = meta?.population ?? 500;
@@ -1028,6 +1033,7 @@ function drawCopy(
     for (const m of o.society.markers) {
       // de perto a maravilha é a própria construção dentro da cidade
       if (m.type !== "maravilha" || (o.towns && coveredByTown(m, map.burgs, view.s))) continue;
+      if (!L1 && o.selectedMarker !== m.key) continue;
       const [sx, sy] = toS(m.x, m.y);
       if (sx < -30 || sy < -30 || sx > size.w + 30 || sy > size.h + 40) continue;
       drawWonder(ctx, sx, sy, o.selectedMarker === m.key);

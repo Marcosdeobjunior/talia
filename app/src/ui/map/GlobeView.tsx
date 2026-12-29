@@ -60,6 +60,9 @@ let maxTexture = 0;
 const DEG = Math.PI / 180;
 /** Zoom com que o globo abre: o planeta inteiro à vista. */
 const START_ZOOM = 0.42;
+/** Zoom (em relação ao inicial) em que chegam cidades e maravilhas, e os demais marcadores. */
+const ICONS_FROM = 1.35;
+const MARKERS_FROM = 1.9;
 const toLonLat = (x: number, y: number) =>
   [(x / COLS) * 2 * Math.PI - Math.PI, Math.PI / 2 - (y / ROWS) * Math.PI] as const;
 
@@ -794,10 +797,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     };
     /** Pixels de tela por grau, no centro (o "zoom" comparável ao do mapa plano). */
     const ppd = Math.min(w, h) * zoom * DEG;
-    // Níveis de detalhe, como no mapa plano: no zoom inicial, só os estados.
+    // Níveis de detalhe, como no mapa plano: no zoom inicial, nada escrito.
     const rel = zoom / START_ZOOM;
-    const L1 = rel >= 1.35;
-    const L2 = rel >= 1.9;
+    const L1 = rel >= ICONS_FROM;
+    const L2 = rel >= MARKERS_FROM;
     const L3 = rel >= 2.6;
     // Latitude e longitude (a cada 30°).
     const line = (pts: [number, number][], dash: number[] = []) => {
@@ -870,7 +873,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     }
     if (over.current) drawArea(ctx, over.current.cells, w, h);
     ctx.textBaseline = "middle";
-    if (q.layers.rotulos) {
+    if (q.layers.rotulos && L1) {
       ctx.textAlign = "center";
       q.map.states.forEach((s, k) => {
         const l = q.vectors.labels[k];
@@ -932,6 +935,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         if (!pt || pt.depth < 0.08) continue;
         const cap = q.capitals.has(b.id);
         const sel = q.selectedBurg === b.id;
+        // de longe, nenhum ícone
+        if (!L1 && !sel) continue;
         drawCityDot(ctx, pt.x, pt.y, {
           capital: cap,
           population: q.meta.get(b.id)?.population ?? 500,
@@ -955,8 +960,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         }
       }
     }
-    // As maravilhas aparecem em qualquer zoom, mesmo com o planeta inteiro na tela.
-    if (q.layers.marcadores && q.markers)
+    // As maravilhas chegam junto com as cidades.
+    if (q.layers.marcadores && q.markers && L1)
       for (const m of q.markers) {
         if (m.type !== "maravilha" || covered(m)) continue;
         const pt = project(...toLonLat(m.x, m.y));
@@ -1778,6 +1783,9 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const q = props.current;
     if (q.layers.marcadores && q.markers) {
       for (const m of q.markers) {
+        // de longe o marcador não está na tela
+        const from = m.type === "maravilha" ? ICONS_FROM : MARKERS_FROM;
+        if (rot.current.zoom / START_ZOOM < from) continue;
         const s = project(...toLonLat(m.x, m.y));
         if (s && Math.hypot(s.x - l.x, s.y - l.y) < 9) {
           p.onHover(m.x, m.y);
@@ -1826,7 +1834,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       // com as ruas na tela, o clique é na casa ou na rua, não no ponto da cidade
       const pxPerCell =
         (Math.min(size.current.w, size.current.h) * rot.current.zoom * DEG * 360) / COLS;
-      if (best && pxPerCell <= DEEP_S) return p.onPick(best.x, best.y);
+      const dots = rot.current.zoom / START_ZOOM >= ICONS_FROM;
+      if (best && dots && pxPerCell <= DEEP_S) return p.onPick(best.x, best.y);
       const cell = unproject(l.x, l.y);
       if (cell) p.onPick(cell[0], cell[1]);
     }

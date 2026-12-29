@@ -107,7 +107,7 @@ import {
   type Marker,
 } from "../../world/society";
 import { bigNumber, ruralPopulation, settlementInfo } from "../../world/settlement";
-import { drawWorld, stateMask, type BurgMeta } from "./worldDraw";
+import { drawWorld, stateMask, type BurgMeta, ICONS_FROM, MARKERS_FROM } from "./worldDraw";
 import { areaAt, areaCanvas, areaKey, type Area, type AreaHit } from "./areas";
 import { PolarView } from "./PolarView";
 import { AtlasView } from "./AtlasView";
@@ -1316,6 +1316,7 @@ function WorldEditor({
       style: mode,
       furniture: opt.furniture && !(visible && deep),
       single: visible,
+      zoomLevel: visible ? view.s / fitScale(size) : undefined,
       towns: visible && layers.cidades,
       detail: visible ? detailShown : undefined,
     });
@@ -1483,12 +1484,20 @@ function WorldEditor({
   /** Marcador sob o clique (só com a camada ligada). */
   /** Com as ruas na tela, o resto do mapa fica coberto e não se clica. */
   const covered = cityAlpha(view.s) > 0.5;
+  /** Zoom em relação ao planeta inteiro: de longe não há ícones para clicar. */
+  const level = view.s / fitScale(size);
   const markerAt = (x: number, y: number) =>
     layers.marcadores && !covered
-      ? society.markers.find((m) => Math.hypot(dCol(m.x, x), m.y - y) * view.s < 10)
+      ? society.markers.find(
+          (m) =>
+            level >= (m.type === "maravilha" ? ICONS_FROM : MARKERS_FROM) &&
+            Math.hypot(dCol(m.x, x), m.y - y) * view.s < 10,
+        )
       : undefined;
   const burgAt = (x: number, y: number) =>
     map.burgs.find((b) => Math.hypot(dCol(b.x, x), b.y - y) * view.s < 9);
+  /** A cidade sob o mouse, se o ponto dela está na tela. */
+  const dotAt = (x: number, y: number) => (level >= ICONS_FROM ? burgAt(x, y) : undefined);
   const near = (pts: [number, number][], x: number, y: number) =>
     Math.min(...[-COLS, 0, COLS].map((k) => distToPolyline([x + k, y], pts))) * view.s < 7;
   const routeAt = (x: number, y: number) =>
@@ -1643,7 +1652,7 @@ function WorldEditor({
     const [x, y] = toMap(e);
     if (tool === "mover") {
       const m = markerAt(x, y);
-      const b = m ? undefined : burgAt(x, y);
+      const b = m ? undefined : dotAt(x, y);
       drag.current = {
         x: e.clientX,
         y: e.clientY,
@@ -1793,7 +1802,7 @@ function WorldEditor({
     if ((area && areaKey(area)) !== overKey) setOver(area);
     if (tool === "mover" && !drag.current)
       canvas.current!.style.cursor =
-        markerAt(x, y) || burgAt(x, y) || (layers.cidades && pickPlace(x, y)) ? "pointer" : "";
+        markerAt(x, y) || dotAt(x, y) || (layers.cidades && pickPlace(x, y)) ? "pointer" : "";
     const d = drag.current;
     if (d) {
       if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
@@ -1889,7 +1898,7 @@ function WorldEditor({
         }
         const inTown = layers.cidades ? pickPlace(x, y) : null;
         if (inTown) return setPlace(inTown);
-        const b = burgAt(x, y);
+        const b = dotAt(x, y);
         const route = b ? undefined : routeAt(x, y);
         const road = b || route ? undefined : roadAt(x, y);
         const named = b || route || road || covered ? undefined : nameAt(x, y);

@@ -652,6 +652,8 @@ direções e bustrofédon).
   rua, com endereço numerado por lado da rua); `useCityLayer` guarda o que está na tela e
   `WorldMapView` mostra o cartão `.wm-place`, que cria a nota em `lugares`. A ficha é achada pelo
   título, que inclui rua, número e cidade.
+- Zoom afastado: nenhum nome nem ícone (`ICONS_FROM`/`MARKERS_FROM` em `worldDraw.ts`, e os
+  equivalentes em `GlobeView.tsx`); o que não está na tela também não se clica.
 - Muralhas: `ui/map/city/walls.ts` abre o muro nos portões e na água e descarta os tocos soltos.
 - Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
   se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o

@@ -1489,8 +1489,10 @@ inventados) e **estradas** entre elas.
   mesmo do globo, desenhado pela placa de vídeo: num mundo novo aparece “Preparando o planeta…” e,
   depois de mudar o terreno, “Atualizando o planeta…”. Num computador sem WebGL2 não há o
   alternador, e o Satélite usa o desenho comum.
-- **Cidades em qualquer zoom:** toda cidade aparece no mapa (plano e globo) desde o planeta
-  inteiro. A **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um
+- **Cidades ao aproximar:** com o mapa afastado (plano e globo) não aparece nenhum nome nem
+  ícone, nem os dos reinos. Aproximando, chegam os nomes dos reinos, as cidades e as maravilhas e,
+  um pouco depois, os demais marcadores e nomes.
+  A cidade ou o marcador escolhido continua marcado. A **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um
   ponto claro; o ponto cresce com a população. Capitais têm nome sempre; os outros nomes surgem
   ao aproximar. A área construída
   tem sempre o tamanho da cidade, e o número de casas, comércios e serviços acompanha a
@@ -1533,8 +1535,8 @@ inventados) e **estradas** entre elas.
   fundição, serraria, fábricas ou oficinas, e, no turismo, hotel e atrações. Toda cidade tem
   algumas fazendas; nas agrícolas e pecuárias elas são muitas.
 - **Maravilhas do mundo:** cada mapa tem cinco (um farol colossal, uma grande pirâmide, um
-  colosso, jardins suspensos e uma arena), espalhadas em cidades diferentes. Aparecem em qualquer
-  zoom com um selo dourado e, de perto, como construção dentro da cidade. Desligue a camada
+  colosso, jardins suspensos e uma arena), espalhadas em cidades diferentes. Aparecem ao aproximar,
+  com um selo dourado e, de perto, como construção dentro da cidade. Desligue a camada
   **Marcadores** para escondê-las.
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
@@ -1564,10 +1566,10 @@ inventados) e **estradas** entre elas.
   com velocidade, o mapa continua deslizando; na tela de toque, **pinça** com dois dedos aproxima.
   **+**, **−** e o botão de mapa inteiro ficam no canto (com animação). Embaixo à esquerda aparece
   o bioma, o estado e a altitude do ponto sob o mouse.
-- **Nomes por zoom:** sem zoom (o mapa como abre, e o globo inteiro), só os **nomes dos estados**
-  aparecem. Aproximando:
-  1. Primeiro, as capitais, as grandes formações (cordilheiras, desertos, golfos), os lagos
-     grandes e as rotas.
+- **Nomes por zoom:** sem zoom (o mapa como abre, e o globo inteiro), **nenhum nome nem ícone**
+  aparece. Aproximando:
+  1. Primeiro, os nomes dos estados, as cidades, as capitais, as grandes formações (cordilheiras,
+     desertos, golfos), os lagos grandes e as rotas.
   2. Depois, as outras cidades, os ícones dos marcadores, os rios, as províncias, ilhas e
      penínsulas.
   3. Bem de perto, todos os nomes, inclusive os detalhes do litoral, as estradas e os nomes dos
