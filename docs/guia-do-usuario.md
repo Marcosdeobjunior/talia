@@ -1515,6 +1515,14 @@ inventados) e **estradas** entre elas.
   fazendas um pouco mais afastadas, ligadas por caminhos; as muralhas têm portões nas ruas e
   sobre a água. Bairros e ruas têm nome: os dos bairros aparecem a meia distância e os das ruas
   bem de perto, e a visão de mapa de ruas (**Mapa**) colore os bairros.
+- **Estradas e pontes:** as estradas do mapa entram na cidade pelo mesmo traçado e viram as ruas
+  principais; de perto, continuam pelo campo de uma cidade à outra. Onde uma via passa sobre rio,
+  lago ou braço de mar estreito, há uma ponte.
+- **Fichas de casas e ruas:** com as ruas na tela, clique numa construção ou numa rua para ver o
+  endereço dela e use **Criar ficha** (ou **Abrir ficha**, se já existe). A ficha vai para
+  **Mundo → Lugares**, já com tipo, endereço, bairro e, se a cidade tem ficha, o campo **Fica em**.
+  O endereço vem do desenho: se a cidade mudar (população, lugar no mapa, terreno ou estradas), as
+  casas podem mudar de número, mas as fichas criadas continuam no Mundo.
 - **Construções da cidade:** há 10 modelos de residência (térrea, geminadas, sobrado, em L, com
   pátio, quatro águas, comprida, chalé, casarão e prédio), comércios (loja, padaria, taverna e
   ferraria) e, conforme o tamanho da cidade, prefeitura, mercado, escola, casa de cura (hospital no

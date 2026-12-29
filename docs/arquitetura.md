@@ -643,6 +643,15 @@ direções e bustrofédon).
   `world/territory.ts` marca as células (dentro/borda) do estado, ou da parte dele mais perto da
   cidade. No plano vira uma imagem `COLS×ROWS` (`areaCanvas`, `DrawOptions.hover`); no globo é
   amostrada na esfera (`areaAlpha`).
+- Estradas e cidades: `world/approaches.ts` tira do mapa as estradas por terra (`landRoads`,
+  juntando as que correm quase em cima de outra) e os braços que chegam a cada cidade
+  (`approaches`); `useCityLayer` os converte para o desenho (`VillageGeo.paths`) e, acima de
+  `DEEP_S`, desenha as estradas fora dos quadros das cidades. `world/bridges.ts` marca os trechos
+  de via sobre água (`VillageMap.bridges`).
+- Casas e ruas clicáveis: `world/townPick.ts` (`placeAt`: polígono da construção ou distância da
+  rua, com endereço numerado por lado da rua); `useCityLayer` guarda o que está na tela e
+  `WorldMapView` mostra o cartão `.wm-place`, que cria a nota em `lugares`. A ficha é achada pelo
+  título, que inclui rua, número e cidade.
 - Muralhas: `ui/map/city/walls.ts` abre o muro nos portões e na água e descarta os tocos soltos.
 - Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
   se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o

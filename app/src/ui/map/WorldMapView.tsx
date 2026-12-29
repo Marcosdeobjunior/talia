@@ -16,6 +16,7 @@ import { renameDocAndLinks } from "../../state/store";
 import { renameDoc, setNoteFields } from "../../manuscript/tree";
 import { distToPolyline } from "../../world/geom";
 import { BurgDialog } from "./BurgDialog";
+import type { Place } from "../../world/townPick";
 import {
   computeEconomy,
   SECTOR_COLORS,
@@ -180,6 +181,9 @@ type Layer = (typeof LAYERS)[number][0];
 
 type CellBox = { x0: number; y0: number; x1: number; y1: number };
 /** Junta dois trechos (em células; a longitude dá a volta no planeta). */
+/** O que foi clicado numa cidade: a casa ou a rua, e a cidade. */
+type PickedPlace = { burg: Burg; place: Place };
+
 export function unionBox(a: CellBox | undefined | null, b: CellBox): CellBox {
   if (!a) return { ...b };
   // Mesma volta do planeta que o trecho já marcado.
@@ -1167,13 +1171,15 @@ function WorldEditor({
     }),
     [economy, society],
   );
-  const [drawCities, cityCenter, drawGlobeCities, cityScale] = useCityLayer(
+  const [drawCities, cityCenter, drawGlobeCities, cityScale, pickPlace] = useCityLayer(
     shown,
     derived,
     session.project.notes,
     underWater,
     aboutCity,
   );
+  /** A casa ou a rua clicada, com a janelinha para a ficha dela. */
+  const [place, setPlace] = useState<PickedPlace | null>(null);
   /** Visual das cidades: foto no Satélite, mapa de ruas no resto. */
   const cityLook = mode === "satelite" && !streets ? "satelite" : "mapa";
 
@@ -1441,7 +1447,8 @@ function WorldEditor({
       }
       if (e.key === "Escape") {
         // Esc: cancela o "pôr no mapa", fecha a janela da cidade, volta a Mover.
-        if (placing) setPlacing(null);
+        if (place) setPlace(null);
+        else if (placing) setPlacing(null);
         else if (selected) setSelected(null);
         else setTool("mover");
         return;
@@ -1616,6 +1623,7 @@ function WorldEditor({
 
   const onDown = (e: PointerEvent) => {
     stopAnim();
+    setPlace(null);
     if (e.pointerType === "touch" && !globePt.current) {
       touches.current.set(e.pointerId, [e.clientX, e.clientY]);
       if (touches.current.size >= 2) {
@@ -1784,7 +1792,8 @@ function WorldEditor({
         : areaAt(areaHits.current, e.clientX - at.left, e.clientY - at.top);
     if ((area && areaKey(area)) !== overKey) setOver(area);
     if (tool === "mover" && !drag.current)
-      canvas.current!.style.cursor = markerAt(x, y) || burgAt(x, y) ? "pointer" : "";
+      canvas.current!.style.cursor =
+        markerAt(x, y) || burgAt(x, y) || (layers.cidades && pickPlace(x, y)) ? "pointer" : "";
     const d = drag.current;
     if (d) {
       if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
@@ -1878,6 +1887,8 @@ function WorldEditor({
           setSelected({ kind: "marker", id: mk.key });
           return;
         }
+        const inTown = layers.cidades ? pickPlace(x, y) : null;
+        if (inTown) return setPlace(inTown);
         const b = burgAt(x, y);
         const route = b ? undefined : routeAt(x, y);
         const road = b || route ? undefined : roadAt(x, y);
@@ -2110,6 +2121,21 @@ function WorldEditor({
   };
   const updateBurg = (id: string, patch: Partial<Burg>) =>
     commit({ ...map, burgs: map.burgs.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+  /** Cria a ficha da casa ou da rua clicada (ou abre a que já existe). */
+  const notePlace = async ({ place, burg }: PickedPlace) => {
+    const old = session.project.notes.find((n) => n.title === place.title);
+    if (old) return openNote(old.id);
+    const id = await useApp.getState().createNote("lugares", place.title);
+    if (!id) return;
+    const inside = session.project.notes.some((n) => n.id === burg.noteId) ? burg.noteId : "";
+    await useApp.getState().change((p) =>
+      setNoteFields(p, id, {
+        tipo: place.tipo,
+        descricao: place.description,
+        ...(inside && { regiao: inside }),
+      }),
+    );
+  };
   const openNote = (id: string) => {
     useWorldNav.getState().setOpenId(id);
     setView("world");
@@ -2160,6 +2186,9 @@ function WorldEditor({
             onHover={(x, y) => setHover(hoverText(x, y))}
             onPick={(x, y) => {
               const b = map.burgs.find((q) => q.x === x && q.y === y);
+              const inTown = layers.cidades ? pickPlace(x, y) : null;
+              if (inTown) return setPlace(inTown);
+              setPlace(null);
               if (b) return setSelected({ kind: "burg", id: b.id });
               const o = derived.owner[cellOf(x, y)]!;
               setSelected(
@@ -2186,6 +2215,28 @@ function WorldEditor({
               else if (e.key === "Escape") setNameEdit(null);
             }}
           />
+        )}
+        {place && (
+          <div className="wm-place" role="dialog" aria-label={place.place.title}>
+            <div>
+              <strong>{place.place.title}</strong>
+              <span>{place.place.description}</span>
+            </div>
+            <button type="button" className="btn sm" onClick={() => void notePlace(place)}>
+              <Icon name="file" size={14} />{" "}
+              {session.project.notes.some((n) => n.title === place.place.title)
+                ? "Abrir ficha"
+                : "Criar ficha"}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Fechar"
+              onClick={() => setPlace(null)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
         )}
         {!poles && <MapLegend mode={mode} />}
         {alt === "polos" && !globe && (

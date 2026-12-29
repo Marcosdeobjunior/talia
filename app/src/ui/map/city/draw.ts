@@ -72,6 +72,40 @@ function paintRoads(
     }
 }
 
+/** O tabuleiro das pontes: sombra na água, guarda-corpos, pilares e a pista. */
+export function paintBridges(
+  ctx: CanvasRenderingContext2D,
+  v: Pick<VillageMap, "bridges">,
+  look: { rail: string; deck: string; shadow?: boolean },
+) {
+  ctx.save();
+  ctx.lineCap = "butt";
+  for (const b of v.bridges) {
+    if (look.shadow) {
+      path(ctx, shift(b.points, 3, 4.5), false);
+      stroke(ctx, b.width + 1, "rgba(5,14,22,.38)");
+    }
+    path(ctx, b.points, false);
+    stroke(ctx, b.width + 1.6, look.rail);
+    // pilares aparecendo dos dois lados, a intervalos
+    if (look.shadow)
+      for (let i = 6; i < b.points.length - 4; i += 7) {
+        const [ax, ay] = b.points[i]!;
+        const [bx, by] = b.points[i + 1]!;
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        const nx = (-(by - ay) / len) * (b.width / 2 + 1.6);
+        const ny = ((bx - ax) / len) * (b.width / 2 + 1.6);
+        for (const side of [-1, 1]) {
+          disc(ctx, ax + nx * side, ay + ny * side, 1.5);
+          fill(ctx, look.rail);
+        }
+      }
+    path(ctx, b.points, false);
+    stroke(ctx, b.width - 1.4, look.deck);
+  }
+  ctx.restore();
+}
+
 function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   disc(ctx, x + r * 0.6, y + r * 0.6, r);
   fill(ctx, "rgba(10,20,8,.35)");
@@ -294,6 +328,11 @@ function satellite(ctx: CanvasRenderingContext2D, v: VillageMap) {
       stroke(ctx, 0.35, "#e3d58a");
       ctx.setLineDash([]);
     }
+  paintBridges(ctx, v, {
+    shadow: true,
+    rail: v.era ? "#c9cbc8" : "#8d8474",
+    deck: v.era ? "#74777b" : "#c2b08a",
+  });
   for (const b of v.buildings) {
     if (!b.entry) continue;
     path(ctx, [b.entry.door, b.entry.street], false);
@@ -363,6 +402,7 @@ function streets(ctx: CanvasRenderingContext2D, v: VillageMap, k: number) {
     (r) => [r.width + 1.6, major(r) ? "#d9a441" : "#c4c1b8"],
     (r) => [r.width, major(r) ? "#fde293" : "#ffffff"],
   );
+  paintBridges(ctx, v, { rail: "#8f8b82", deck: "#fff7d6" });
   for (const b of v.buildings) {
     if (!b.entry) continue;
     path(ctx, [b.entry.door, b.entry.street], false);

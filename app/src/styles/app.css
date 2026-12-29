@@ -9852,6 +9852,36 @@ select option {
   color: var(--fg);
 }
 /* Trocar um nome direto no mapa: caixa sobre o nome clicado. */
+/* A casa ou a rua clicada numa cidade. */
+.wm-place {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.wm-place > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.wm-place span {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.wm-place .btn {
+  flex: none;
+}
 .wm-name-edit {
   position: absolute;
   z-index: 30;

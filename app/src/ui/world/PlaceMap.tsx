@@ -554,6 +554,12 @@ export function PlaceMap({
             strokeLinejoin="round"
           />
         ))}
+        {map.bridges.map((b, i) => (
+          <g key={`p${i}`} fill="none" strokeLinecap="butt">
+            <path d={path(b.points)} stroke={C.houseEdge} strokeWidth={b.width + 1.6} />
+            <path d={path(b.points)} stroke={C.road} strokeWidth={b.width - 1.4} />
+          </g>
+        ))}
         {map.trees.map((t, i) => (
           <TreeShape key={i} t={t} style={map.style} />
         ))}

@@ -1,3 +1,4 @@
+import type { Bridge } from "./bridges";
 import { insidePoly, rng, smooth, type Pt } from "./geom";
 import type { BuildingModel, Wonder } from "./buildingModels";
 import type { Sector } from "./economy";
@@ -46,6 +47,8 @@ export interface VillageGeo {
   river?: number | null;
   /** Direções em que as estradas da região saem da cidade. */
   roads?: number[];
+  /** Traçado das estradas do mapa que chegam, do centro para fora (unidades do desenho). */
+  paths?: { points: Pt[]; width: number }[];
   /** Cor do chão (bioma) e quantidade de árvores (0 a 2). */
   ground?: string;
   trees?: number;
@@ -139,6 +142,8 @@ export interface Road {
   main: boolean;
   kind?: "estrada" | "rua" | "caminho";
   name?: string;
+  /** Estrada do mapa: as pontas não se mexem quando o centro muda de lugar. */
+  fixed?: boolean;
 }
 
 export interface Building {
@@ -189,6 +194,8 @@ export interface VillageMap {
   height: number;
   center: Pt;
   roads: Road[];
+  /** Trechos de via sobre a água. */
+  bridges: Bridge[];
   river: { points: Pt[]; width: number } | null;
   buildings: Building[];
   fields: Field[];
@@ -358,7 +365,36 @@ function generateFromGeo(o: MapOptions, g: VillageGeo, env?: PlanEnv): VillageMa
     const p: Pt = [center[0] + Math.cos(a) * 60, center[1] + Math.sin(a) * 60];
     return !inSea(p);
   });
+  // as estradas do mapa-múndi, pelo traçado delas; sem traçado, pela direção
+  const paths = o.road ? (g.paths ?? []) : [];
+  paths.forEach(({ points: path, width }, k) => {
+    // até um pouco além das bordas do desenho
+    const cut = path.findIndex((p) => Math.hypot(p[0] - center[0], p[1] - center[1]) > W * 0.8);
+    // um vértice a cada poucos passos, como o das ruas traçadas aqui
+    const line = smooth(cut > 0 ? path.slice(0, cut + 1) : path, 2);
+    const long = lineLength(line);
+    let pts: Pt[] = [];
+    for (let at = 0; at < long; at += 22) pts.push(along(line, at)!.p);
+    pts.push(line[line.length - 1]!);
+    if (sea) {
+      const wet = pts.findIndex((p) => inSea(p));
+      if (wet > 0) pts = pts.slice(0, wet);
+    }
+    if (pts.length > 1) roads.push({ points: pts, width, main: k === 0, fixed: true });
+  });
+  // no fim de uma estrada, a rua principal segue um pouco para o outro lado
+  if (roads.length === 1 && roads[0]!.fixed) {
+    const [bx, by] = roads[0]!.points[Math.min(3, roads[0]!.points.length - 1)]!;
+    const back = Math.atan2(center[1] - by, center[0] - bx);
+    let pts = wander(geo, center, back, 200 * f, 22);
+    if (sea) {
+      const cut = pts.findIndex((p) => inSea(p));
+      if (cut > 0) pts = pts.slice(0, cut);
+    }
+    if (pts.length > 1) roads.push({ points: pts, width: 6, main: false });
+  }
   dirs.forEach((a, k) => {
+    if (paths.length) return;
     let pts = wander(geo, center, a, 420 * f, 22);
     if (sea) {
       const cut = pts.findIndex((p) => inSea(p));

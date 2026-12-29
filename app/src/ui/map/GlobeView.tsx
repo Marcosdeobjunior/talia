@@ -1823,7 +1823,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         const dist = Math.hypot(q.x - l.x, q.y - l.y);
         if (dist < 9 && (!best || dist < best.d)) best = { x: b.x, y: b.y, d: dist };
       }
-      if (best) return p.onPick(best.x, best.y);
+      // com as ruas na tela, o clique é na casa ou na rua, não no ponto da cidade
+      const pxPerCell =
+        (Math.min(size.current.w, size.current.h) * rot.current.zoom * DEG * 360) / COLS;
+      if (best && pxPerCell <= DEEP_S) return p.onPick(best.x, best.y);
       const cell = unproject(l.x, l.y);
       if (cell) p.onPick(cell[0], cell[1]);
     }

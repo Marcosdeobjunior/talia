@@ -4,6 +4,7 @@
  * Primeiro o que é grande (maravilha, prédios públicos, o que a vocação pede),
  * depois o comércio, a indústria, as casas e, afastadas, as fazendas.
  */
+import { bridgesOf } from "./bridges";
 import {
   FARMHOUSE,
   SPECIALS,
@@ -352,7 +353,17 @@ export function planTown(input: PlanInput): VillageMap {
   /** 0 a 1: quanto a cidade é apertada (ruas mais juntas, casas menores). */
   const dense = Math.max(0, Math.min(1, (cfg.target - 200) / 300));
   for (const from of input.roads) {
-    const r = { ...from, points: from.points.map(([x, y]) => [x + moved[0], y + moved[1]] as Pt) };
+    // o centro pode ter saído da água: as estradas vão junto, mas as pontas das
+    // que vêm do mapa ficam onde estão
+    const follow = ([x, y]: Pt) =>
+      from.fixed ? Math.max(0, 1 - Math.hypot(x - input.center[0], y - input.center[1]) / R) : 1;
+    const r = {
+      ...from,
+      points: from.points.map((p) => {
+        const k = follow(p);
+        return [p[0] + moved[0] * k, p[1] + moved[1] * k] as Pt;
+      }),
+    };
     const kind = r.width >= 6 ? ("estrada" as const) : ("rua" as const);
     if (!env?.wet) {
       roads.push({ ...r, kind });
@@ -1149,6 +1160,12 @@ export function planTown(input: PlanInput): VillageMap {
           });
         }
 
+  // Pontes: onde uma via passa sobre o mar, um lago ou o rio.
+  const bridges = bridgesOf(
+    roads,
+    (at) => open(at) || (!!river && distToPolyline(at, river.points) < river.width / 2),
+  );
+
   // Onde a muralha daria na água, ela fica aberta.
   if (wallLine)
     for (let s = 0, len = lineLength(wallLine); s <= len; s += 3) {
@@ -1161,6 +1178,7 @@ export function planTown(input: PlanInput): VillageMap {
     height: H,
     center,
     roads,
+    bridges,
     river,
     buildings,
     fields,
