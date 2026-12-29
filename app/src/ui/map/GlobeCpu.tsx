@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEven
 import { COLS, CPD, ROWS, type Derived, type WorldMap } from "../../world/worldgen";
 import type { buildVectors } from "../../world/worldRender";
 import { drawWorld, type BurgMeta, type DrawOptions } from "./worldDraw";
+import type { GlobeSurface } from "./city/useCityLayer";
 
 /*
  * O planeta como globo: projeção ortográfica feita à mão num canvas. O mapa
@@ -36,6 +37,8 @@ export interface GlobeProps {
   features?: GeoFeature[];
   /** Lugares para a busca: nome, tipo e posição (células). */
   places?: { label: string; kind: string; x: number; y: number }[];
+  /** As ruas das cidades, para quando o zoom do globo chega até elas. */
+  drawCities?(ctx: CanvasRenderingContext2D, globe: GlobeSurface): void;
   /** Ferramenta de edição ativa (terreno, cidade, marcador, rota) e o raio do pincel. */
   editTool?: string | null;
   brush?: number;

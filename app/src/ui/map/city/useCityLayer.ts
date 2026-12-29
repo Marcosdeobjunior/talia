@@ -6,12 +6,15 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Note } from "../../../manuscript/types";
 import { settlementInfo } from "../../../world/settlement";
-import { generateVillage, MAP_W, type VillageMap } from "../../../world/village";
-import type { Burg, Derived, WorldMap } from "../../../world/worldgen";
+import type { Wonder } from "../../../world/buildingModels";
+import type { Sector } from "../../../world/economy";
+import type { Pt } from "../../../world/geom";
+import { generateVillage, MAP_H, MAP_W, type VillageMap } from "../../../world/village";
+import { COLS, ROWS, type Burg, type Derived, type WorldMap } from "../../../world/worldgen";
 import { drawCityLabels, METRES_PER_UNIT, paintCity } from "./draw";
 import { CITY_CELLS, cityAlpha, citiesInView, cityRect, type View } from "./zoom";
 
-/** Imagens de cidade guardadas (cada uma ocupa uns 14 MB). */
+/** Imagens de cidade guardadas (cada uma ocupa uns 16 MB). */
 const KEEP = 6;
 
 type Look = "satelite" | "mapa";
@@ -21,13 +24,42 @@ export function useCityLayer(
   derived: Derived,
   notes: readonly Note[],
   /** Máscara de água sob a cidade, no planeta desenhado (null sem WebGL2). */
-  water: ((b: Burg) => HTMLCanvasElement | null) | null,
+  water: ((b: Burg, stretch: number) => HTMLCanvasElement | null) | null,
+  /** A vocação e a maravilha de cada cidade. */
+  about?: (b: Burg) => { sector?: Sector; wonder?: Wonder },
 ) {
   const cache = useRef(new Map<string, { village: VillageMap; image: HTMLCanvasElement }>());
-  const options = useOptions(map, derived, notes);
+  // onde o desenho de cada cidade tem o centro (a praça), no mapa
+  const centers = useRef(new Map<string, { x: number; y: number }>());
+  const options = useOptions(map, derived, notes, about);
   // outro planeta: as cidades são repintadas sobre a água nova
   useEffect(() => cache.current.clear(), [water]);
-  return useCallback(
+  /** Onde está o meio da cidade desenhada: o zoom vai para lá, e não para a água ao lado. */
+  const centerOf = useCallback(
+    (b: Burg) => centers.current.get(`${b.id}|${b.x},${b.y}`) ?? { x: b.x, y: b.y },
+    [],
+  );
+  /** A cidade desenhada, do cache ou pintada agora. */
+  const cityOf = useCallback(
+    (b: Burg, look: Look, stretch: number) => {
+      const preview = options(b);
+      const key = `${look}|${b.x},${b.y}|${!!water}|${stretch}|${JSON.stringify(preview)}`;
+      let city = cache.current.get(key);
+      if (!city) {
+        const mask = water?.(b, stretch);
+        const village = generateVillage(preview, mask ? { wet: wetIn(mask) } : {});
+        city = { village, image: paintCity(village, look) };
+        for (const old of cache.current.keys()) {
+          if (cache.current.size < KEEP) break;
+          cache.current.delete(old);
+        }
+        cache.current.set(key, city);
+      }
+      return city;
+    },
+    [options, water],
+  );
+  const draw = useCallback(
     (
       ctx: CanvasRenderingContext2D,
       view: View,
@@ -42,30 +74,101 @@ export function useCityLayer(
       ctx.globalAlpha = alpha;
       ctx.imageSmoothingQuality = "high";
       for (const b of shown) {
-        const preview = options(b);
-        const key = `${look}|${b.x},${b.y}|${!!water}|${JSON.stringify(preview)}`;
-        let city = cache.current.get(key);
-        if (!city) {
-          city = paintCity(generateVillage(preview), look, water?.(b) ?? null);
-          for (const old of cache.current.keys()) {
-            if (cache.current.size < KEEP) break;
-            cache.current.delete(old);
-          }
-          cache.current.set(key, city);
-        }
+        const city = cityOf(b, look, 1);
+        const k = CITY_CELLS / MAP_W;
+        centers.current.set(`${b.id}|${b.x},${b.y}`, {
+          x: b.x + (city.village.center[0] - MAP_W / 2) * k,
+          y: b.y + (city.village.center[1] - MAP_H / 2) * k,
+        });
         const r = cityRect(b, view);
         ctx.drawImage(city.image, r.x, r.y, r.w, r.h);
         drawCityLabels(ctx, city.village, r, b.name, look);
       }
-      if (scale && shown.length) metreScale(ctx, view, size);
+      if (scale && shown.length) metreScale(ctx, view.s, size);
       ctx.restore();
     },
-    [map, options, water],
+    [map, cityOf],
   );
+  /**
+   * As mesmas cidades sobre o globo: perto o bastante, a superfície é quase
+   * plana e cada desenho entra por uma transformação afim.
+   */
+  const drawOnGlobe = useCallback(
+    (ctx: CanvasRenderingContext2D, globe: GlobeSurface) => {
+      const alpha = cityAlpha(globe.pxPerCell);
+      if (alpha <= 0) return;
+      const cell = (2 * Math.PI) / COLS;
+      const width = CITY_CELLS * cell;
+      const height = width * (MAP_H / MAP_W);
+      let drawn = false;
+      ctx.save();
+      ctx.imageSmoothingQuality = "high";
+      for (const b of map.burgs) {
+        const lon = (b.x / COLS) * 2 * Math.PI - Math.PI;
+        const lat = Math.PI / 2 - (b.y / ROWS) * Math.PI;
+        const c = globe.project(lon, lat);
+        if (!c || c.depth < 0.5) continue;
+        // um grau de longitude encolhe longe do equador; o desenho não
+        const stretch = Math.min(4, Math.round(20 / Math.cos(lat)) / 20);
+        const east = globe.project(lon + (width / 2) * stretch, lat);
+        const north = globe.project(lon, lat + height / 2);
+        if (!east || !north) continue;
+        const reach = Math.hypot(east.x - c.x, east.y - c.y) * 1.3;
+        if (c.x + reach < 0 || c.x - reach > globe.size.w) continue;
+        if (c.y + reach < 0 || c.y - reach > globe.size.h) continue;
+        const city = cityOf(b, "satelite", stretch);
+        const { width: iw, height: ih } = city.image;
+        const m = [
+          (2 * (east.x - c.x)) / iw,
+          (2 * (east.y - c.y)) / iw,
+          (2 * (c.x - north.x)) / ih,
+          (2 * (c.y - north.y)) / ih,
+        ] as const;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // no lado da noite a cidade escurece junto com o planeta
+        const day = globe.daylight(lon, lat);
+        if (day < 1) ctx.filter = `brightness(${0.25 + 0.75 * day})`;
+        ctx.transform(...m, c.x - (m[0] * iw + m[2] * ih) / 2, c.y - (m[1] * iw + m[3] * ih) / 2);
+        ctx.drawImage(city.image, 0, 0);
+        ctx.restore();
+        const w = 2 * Math.hypot(east.x - c.x, east.y - c.y);
+        const h = w * (MAP_H / MAP_W);
+        ctx.globalAlpha = alpha;
+        drawCityLabels(
+          ctx,
+          city.village,
+          { x: c.x - w / 2, y: c.y - h / 2, w, h },
+          b.name,
+          "satelite",
+        );
+        drawn = true;
+      }
+      if (drawn) metreScale(ctx, globe.pxPerCell, globe.size);
+      ctx.restore();
+    },
+    [map, cityOf],
+  );
+  return [draw, centerOf, drawOnGlobe] as const;
+}
+
+/** O que a cidade precisa saber do globo para se desenhar nele. */
+export interface GlobeSurface {
+  project(lon: number, lat: number): { x: number; y: number; depth: number } | null;
+  /** Pixels de tela por célula do mapa, no centro. */
+  pxPerCell: number;
+  size: { w: number; h: number };
+  /** 0 (noite) a 1 (dia) no ponto. */
+  daylight(lon: number, lat: number): number;
 }
 
 /** Opções da cidade desenhada: as mesmas da ficha. */
-function useOptions(map: WorldMap, derived: Derived, notes: readonly Note[]) {
+function useOptions(
+  map: WorldMap,
+  derived: Derived,
+  notes: readonly Note[],
+  about?: (b: Burg) => { sector?: Sector; wonder?: Wonder },
+) {
   return useMemo(() => {
     const capitals = new Set(map.states.map((s) => s.capital));
     return (b: Burg) => {
@@ -82,15 +185,37 @@ function useOptions(map: WorldMap, derived: Derived, notes: readonly Note[]) {
       return {
         ...preview,
         river: false,
-        geo: preview.geo && { ...preview.geo, coast: null, river: null, port: false },
+        geo: preview.geo && {
+          ...preview.geo,
+          coast: null,
+          river: null,
+          port: false,
+          ...about?.(b),
+        },
       };
     };
-  }, [map, derived, notes]);
+  }, [map, derived, notes, about]);
+}
+
+/** Lê a máscara de água do planeta (branco = água) nas coordenadas do desenho. */
+function wetIn(mask: HTMLCanvasElement) {
+  const ctx = mask.getContext("2d", { willReadFrequently: true })!;
+  const { data, width, height } = ctx.getImageData(0, 0, mask.width, mask.height);
+  return ([x, y]: Pt) => {
+    const px = Math.round((x / MAP_W) * (width - 1));
+    const py = Math.round((y / MAP_H) * (height - 1));
+    if (px < 0 || py < 0 || px >= width || py >= height) return false;
+    return data[(py * width + px) * 4]! > 127;
+  };
 }
 
 /** Barra de escala em metros, na medida das construções. */
-function metreScale(ctx: CanvasRenderingContext2D, view: View, size: { w: number; h: number }) {
-  const metresPerPx = (METRES_PER_UNIT * MAP_W) / (view.s * CITY_CELLS);
+function metreScale(
+  ctx: CanvasRenderingContext2D,
+  pxPerCell: number,
+  size: { w: number; h: number },
+) {
+  const metresPerPx = (METRES_PER_UNIT * MAP_W) / (pxPerCell * CITY_CELLS);
   const target = metresPerPx * 120;
   const step = 10 ** Math.floor(Math.log10(target));
   const nice = (target / step >= 5 ? 5 : target / step >= 2 ? 2 : 1) * step;

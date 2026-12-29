@@ -12,7 +12,7 @@ import {
 import { FEATURE_KINDS } from "../../world/geography";
 import type { buildProvinceVectors, buildVectors } from "../../world/worldRender";
 import { MARKER_TYPES, type Society } from "../../world/society";
-import { drawMarkerGlyph } from "./mapIcons";
+import { cityDotRadius, drawCityDot, drawMarkerGlyph, drawWonder, WONDER_LIFT } from "./mapIcons";
 import { textOnPath } from "./mapText";
 
 /*
@@ -210,11 +210,6 @@ const STREET_LINES: Partial<Theme> = {
 let T: Theme = THEMES.fantasia;
 
 /** Raio do marcador da cidade pela população. */
-function dotRadius(pop: number, capital: boolean) {
-  const r = 2.2 + Math.min(2.6, Math.log10(Math.max(100, pop)) - 2) * 0.9;
-  return capital ? r + 1 : r;
-}
-
 function anchor(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.save();
   ctx.translate(x, y);
@@ -762,6 +757,8 @@ function drawCopy(
     ctx.textBaseline = "middle";
     for (const m of o.society.markers) {
       const [sx, sy] = toS(m.x, m.y);
+      // as maravilhas são desenhadas depois das cidades
+      if (m.type === "maravilha") continue;
       if (sx < -20 || sy < -20 || sx > size.w + 20 || sy > size.h + 20) continue;
       drawMarkerGlyph(ctx, m, sx, sy, r, MARKER_TYPES[m.type].icon, T.markerBg);
       if (o.selectedMarker === m.key) {
@@ -972,29 +969,12 @@ function drawCopy(
       // Toda cidade aparece em qualquer zoom; o zoom traz os nomes e os detalhes.
       const meta = o.meta.get(b.id);
       // no satélite o ponto é pequeno, para a área construída aparecer em volta
-      const r = dotRadius(meta?.population ?? 500, cap) * (sat && !cap ? 0.65 : 1);
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = cap ? T.cityDark : T.cityLight;
-      ctx.fill();
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = cap ? T.cityLight : T.cityDark;
-      ctx.stroke();
-      if (cap) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, r + 2.6, 0, Math.PI * 2);
-        ctx.strokeStyle = T.cityDark;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
+      const population = meta?.population ?? 500;
+      // de longe, menores, para o continente não virar um punhado de pontos
+      const scale = sd > 3 ? 1 : 0.85;
+      const r = cityDotRadius(population, cap) * scale;
+      drawCityDot(ctx, sx, sy, { capital: cap, population, selected: sel, scale });
       if (meta?.port && sd > 2.4) anchor(ctx, sx - r - 6, sy + 3);
-      if (sel) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, r + 7, 0, Math.PI * 2);
-        ctx.strokeStyle = "#e0a52c";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      }
       const big = (meta?.population ?? 0) >= 5000;
       if (layers.rotulos && (cap || sel || (L3 && sd > 3.2) || (big && L2 && sd > 2.2))) {
         ctx.font = `${cap ? "700 13px" : big ? "600 12px" : "500 11.5px"} ${T.font}`;
@@ -1017,6 +997,27 @@ function drawCopy(
         ctx.fillStyle = T.text;
         ctx.fillText(b.name, lx, ly);
       }
+    }
+  }
+  if (layers.marcadores && o.society) {
+    for (const m of o.society.markers) {
+      if (m.type !== "maravilha") continue;
+      const [sx, sy] = toS(m.x, m.y);
+      if (sx < -30 || sy < -30 || sx > size.w + 30 || sy > size.h + 40) continue;
+      drawWonder(ctx, sx, sy, o.selectedMarker === m.key);
+      if (!layers.rotulos || sd < 4) continue;
+      ctx.font = `italic 700 11px ${T.font}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const tw = ctx.measureText(m.name).width;
+      const y = sy - WONDER_LIFT - 18;
+      if (!free(sx - tw / 2, y - 7, tw, 14)) continue;
+      placed.push([sx - tw / 2, y - 7, sx + tw / 2, y + 7]);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(30,18,2,0.85)";
+      ctx.strokeText(m.name, sx, y);
+      ctx.fillStyle = "#ffd877";
+      ctx.fillText(m.name, sx, y);
     }
   }
   if (o.furniture) {

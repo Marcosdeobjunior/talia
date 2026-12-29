@@ -14,12 +14,13 @@ import { drawWorld } from "./worldDraw";
 import { createPlanetRenderer, planetSupported, type PlanetRenderer } from "./planet/renderer";
 import { usePlanet } from "./planet/usePlanet";
 import { cloudAmount } from "./planet/camera";
+import { DEEP_S, GLOBE_MAX_ZOOM } from "./city/zoom";
 import { townData } from "./planet/towns";
 import { MapLoading } from "./MapLoading";
 import type { PlanetResult } from "../../world/planet/job";
 import { textOnPath } from "./mapText";
 import { GlobeCpu, type GlobeProps } from "./GlobeCpu";
-import { drawMarkerGlyph } from "./mapIcons";
+import { drawCityDot, drawMarkerGlyph, drawWonder } from "./mapIcons";
 import { MARKER_TYPES } from "../../world/society";
 import { FEATURE_KINDS } from "../../world/geography";
 
@@ -723,6 +724,31 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
     const placed: [number, number, number, number][] = [];
     const shown = new Set<string>();
     const hits: LabelHit[] = [];
+    const pxPerCell = (Math.min(w, h) * zoom * DEG * 360) / COLS;
+    const streets = pxPerCell > DEEP_S && !!q.drawCities && onPlanet.current;
+    if (scaleEl.current) scaleEl.current.style.visibility = streets ? "hidden" : "visible";
+    const cities = () => {
+      if (!q.drawCities || !onPlanet.current) return;
+      const sun = { lon: sunLon.current, lat: sunLat.current };
+      q.drawCities(ctx, {
+        project,
+        pxPerCell,
+        size: { w, h },
+        daylight: (lon, lat) => {
+          if (!f.night) return 1;
+          const up =
+            Math.sin(lat) * Math.sin(sun.lat) +
+            Math.cos(lat) * Math.cos(sun.lat) * Math.cos(lon - sun.lon);
+          return Math.max(0, Math.min(1, (up + 0.1) / 0.3));
+        },
+      });
+    };
+    if (streets) {
+      cities();
+      shownLabels.current = shown;
+      labelHits.current = hits;
+      return;
+    }
     const free = (x: number, y: number, bw: number, bh: number) =>
       !placed.some(([a, b, c, d]) => x < c && x + bw > a && y < d && y + bh > b);
     /** Linha em células → na tela (null se algum ponto está atrás ou na borda). */
@@ -822,7 +848,8 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         const pt = project(...toLonLat(l.x, l.y));
         if (!pt || pt.depth < 0.25) return;
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.25) * 3);
-        const fs = Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2);
+        // com o zoom o nome não passa de um título
+        const fs = Math.min(34, Math.round(11 + Math.sqrt(l.area) * 0.12 * zoom * 2));
         // Curvo ao longo do território (acompanhando a esfera), quando couber.
         const path = l.path && !photo ? onScreen(l.path, 0.25) : null;
         if (
@@ -867,20 +894,12 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         if (!pt || pt.depth < 0.08) continue;
         const cap = q.capitals.has(b.id);
         const sel = q.selectedBurg === b.id;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, cap ? 4 : 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = cap ? "#2b2a26" : "#fffaf0";
-        ctx.fill();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = cap ? "#fffaf0" : "#2b2a26";
-        ctx.stroke();
-        if (sel) {
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
-          ctx.strokeStyle = "#e0a52c";
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-        }
+        drawCityDot(ctx, pt.x, pt.y, {
+          capital: cap,
+          population: q.meta.get(b.id)?.population ?? 500,
+          selected: sel,
+          scale: zoom > 1.2 ? 0.95 : 0.75,
+        });
         if (q.layers.rotulos && (cap || sel || (L3 && zoom > 0.9)) && pt.depth > 0.3) {
           ctx.font = `${cap ? "700 12.5px" : "500 11px"} ${face}`;
           const tw = ctx.measureText(b.name).width;
@@ -896,13 +915,21 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         }
       }
     }
+    // As maravilhas aparecem em qualquer zoom, mesmo com o planeta inteiro na tela.
+    if (q.layers.marcadores && q.markers)
+      for (const m of q.markers) {
+        if (m.type !== "maravilha") continue;
+        const pt = project(...toLonLat(m.x, m.y));
+        if (!pt || pt.depth < 0.2) continue;
+        drawWonder(ctx, pt.x, pt.y);
+      }
     if (q.layers.marcadores && q.markers && L2) {
       // Marcadores com o mesmo ícone do mapa plano; somem perto da borda do disco.
       const r = zoom > 1.2 ? 8 : zoom > 0.7 ? 6.5 : 5;
       ctx.textAlign = "center";
       for (const m of q.markers) {
         const pt = project(...toLonLat(m.x, m.y));
-        if (!pt || pt.depth < 0.15) continue;
+        if (!pt || pt.depth < 0.15 || m.type === "maravilha") continue;
         ctx.globalAlpha = Math.min(1, (pt.depth - 0.15) * 4);
         drawMarkerGlyph(ctx, m, pt.x, pt.y, r, MARKER_TYPES[m.type].icon);
         placed.push([pt.x - r, pt.y - r, pt.x + r, pt.y + r]);
@@ -1669,7 +1696,7 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       if (touches.current.size >= 2) {
         const t = twoFingers();
         const { R } = geom();
-        rot.current.zoom = Math.max(0.25, Math.min(6, (pc.z0 * t.d) / pc.d0));
+        rot.current.zoom = Math.max(0.25, Math.min(maxZoom(), (pc.z0 * t.d) / pc.d0));
         rot.current.lon = pc.lon - (t.mx - pc.mx) / R;
         rot.current.lat = Math.max(-85 * DEG, Math.min(85 * DEG, pc.lat + (t.my - pc.my) / R));
         request();
@@ -1752,16 +1779,21 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
       if (cell) p.onPick(cell[0], cell[1]);
     }
   };
+  /** Só o planeta realista aguenta chegar até as ruas. */
+  const maxZoom = () => (onPlanet.current ? GLOBE_MAX_ZOOM : 6);
   const zoom = (f: number) => {
-    rot.current.zoom = Math.max(0.25, Math.min(6, rot.current.zoom * f));
+    rot.current.zoom = Math.max(0.25, Math.min(maxZoom(), rot.current.zoom * f));
     request();
   };
-  const onWheel = (e: WheelEvent) => zoom(e.deltaY > 0 ? 0.9 : 1.1);
+  const onWheel = (e: WheelEvent) => {
+    const step = rot.current.zoom > 3 ? 1.2 : 1.1;
+    zoom(e.deltaY > 0 ? 1 / step : step);
+  };
   const onDouble = (e: MouseEvent) => {
     if (editing) return;
     const l = local(e);
     const cell = unproject(l.x, l.y);
-    if (cell) flyTo(cell[0], cell[1], Math.min(6, rot.current.zoom * 1.8));
+    if (cell) flyTo(cell[0], cell[1], Math.min(maxZoom(), rot.current.zoom * 1.8));
   };
 
   /** Imagem do globo como está na tela (esfera + nomes), em PNG. */
@@ -1885,10 +1917,10 @@ function GlobeGpu(p: GlobeProps & { onFail(): void }) {
         </div>
       )}
       <div className="globe-tools">
-        <button type="button" aria-label="Aproximar" onClick={() => zoom(1.25)}>
+        <button type="button" aria-label="Aproximar" onClick={() => zoom(1.35)}>
           +
         </button>
-        <button type="button" aria-label="Afastar" onClick={() => zoom(1 / 1.25)}>
+        <button type="button" aria-label="Afastar" onClick={() => zoom(1 / 1.35)}>
           −
         </button>
         <button

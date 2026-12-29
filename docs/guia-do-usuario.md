@@ -1490,20 +1490,35 @@ inventados) e **estradas** entre elas.
   depois de mudar o terreno, “Atualizando o planeta…”. Num computador sem WebGL2 não há o
   alternador, e o Satélite usa o desenho comum.
 - **Cidades em qualquer zoom:** toda cidade aparece no mapa (plano e globo) desde o planeta
-  inteiro, como um ponto e, no Satélite e no Mapa, uma área construída desenhada no próprio relevo.
-  Capitais têm nome sempre; os outros nomes surgem ao aproximar.
+  inteiro e, no Satélite e no Mapa, com uma área construída desenhada no próprio relevo. A
+  **capital** é um disco dourado com estrela, a **cidade grande** um alvo e as demais um ponto
+  claro. Capitais têm nome sempre; os outros nomes surgem ao aproximar.
 - **Ruas das cidades:** aproxime com a roda sobre uma cidade (ou use **Ver as ruas no mapa** em
-  **Editar povoado**) e aparecem casas e prédios, ruas, muralha e praça sobre o terreno do mapa: o
-  mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o desenho não é
-  idêntico ao da prévia da ficha, e não há cais). A escala passa a ser em metros. A cidade aparece bem maior que no mapa-múndi
-  (uns 33 km de largura), então a régua de medir e a escala em km não valem para ela. Longe de
-  cidades, o zoom para no limite de sempre. Com as ruas na tela, arrastar passeia por elas (para
-  mudar a cidade de lugar, afaste um pouco).
+  **Editar povoado**) e a cidade aparece sobre o terreno do mapa, no plano e no **Globo** (estilo
+  Satélite). O mar, os rios e os lagos são os do mapa, e nada se constrói na água (por isso o
+  desenho não é idêntico ao da prévia da ficha, e não há cais). A escala passa a ser em metros. A
+  cidade aparece bem maior que no mapa-múndi (uns 33 km de largura), então a régua de medir e a
+  escala em km não valem para ela. Longe de cidades, o zoom do mapa plano para no limite de
+  sempre. Com as ruas na tela, arrastar passeia por elas (para mudar a cidade de lugar, afaste um
+  pouco).
+- **Traçado e bairros:** toda casa e todo prédio tem a porta voltada para uma rua, com uma
+  calçada até ela. A cidade tem praça com chafariz, centro, área de comércio, área industrial e
+  fazendas um pouco mais afastadas, ligadas por caminhos; as muralhas têm portões nas ruas e
+  sobre a água. Bairros e ruas têm nome: os dos bairros aparecem a meia distância e os das ruas
+  bem de perto, e a visão de mapa de ruas (**Mapa**) colore os bairros.
 - **Construções da cidade:** há 10 modelos de residência (térrea, geminadas, sobrado, em L, com
   pátio, quatro águas, comprida, chalé, casarão e prédio), comércios (loja, padaria, taverna e
   ferraria) e, conforme o tamanho da cidade, prefeitura, mercado, escola, casa de cura (hospital no
   mundo real), biblioteca, quartel, torre e moinho, com o nome no mapa. Povos nômades e caçadores
   continuam em tendas e cabanas.
+- **Construções da vocação:** o setor principal da cidade (veja **Economia**) traz prédios
+  próprios, como silos e celeiros onde há lavoura, currais na pecuária, docas na pesca, mina e
+  fundição, serraria, fábricas ou oficinas, e, no turismo, hotel e atrações. Toda cidade tem
+  algumas fazendas; nas agrícolas e pecuárias elas são muitas.
+- **Maravilhas do mundo:** cada mapa tem cinco (um farol colossal, uma grande pirâmide, um
+  colosso, jardins suspensos e uma arena), espalhadas em cidades diferentes. Aparecem em qualquer
+  zoom com um selo dourado e, de perto, como construção dentro da cidade. Desligue a camada
+  **Marcadores** para escondê-las.
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
   início; somem sozinhas ao aproximar). **☀ Sol** liga o dia e a noite, mostrando o lado escuro com as **luzes das
@@ -1513,6 +1528,8 @@ inventados) e **estradas** entre elas.
   comum acompanha o pincel.
 - **No globo, demais estilos:** o relevo é iluminado, o mar brilha com o sol, há atmosfera,
   **nuvens** opcionais (☁) e **☀ Sol** (dia e noite).
+  No Satélite, aproximando bastante o planeta, as cidades aparecem com ruas e bairros sobre a
+  esfera, como no mapa plano.
   Com o sol ligado, dois controles escolhem a posição dele (leste e oeste; norte e sul, como nas
   estações), e ela fica guardada; desligado, o planeta fica todo iluminado.
 - **Em qualquer estilo do globo:** **◎** mostra o equador,

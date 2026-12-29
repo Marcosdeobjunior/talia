@@ -19,8 +19,8 @@ describe("cidade no zoom", () => {
 
   it("fica centrada no ponto da cidade", () => {
     const r = cityRect(burgs[0]!, at(1000));
-    expect(r.w).toBeCloseTo(600);
-    expect(r.h).toBeCloseTo(375);
+    expect(r.w).toBeCloseTo(800);
+    expect(r.h).toBeCloseTo(500);
     expect(r.x + r.w / 2).toBeCloseTo(600);
     expect(r.y + r.h / 2).toBeCloseTo(400);
   });

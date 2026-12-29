@@ -1,3 +1,4 @@
+import { WONDERS, type Wonder } from "./buildingModels";
 import { hashSeed, rng } from "./geom";
 import { makeMarkovNamer, NAME_BASES } from "./names";
 import { deriveGeography, FEATURE_KINDS, type Geography } from "./geography";
@@ -67,6 +68,8 @@ export const MARKER_TYPES = {
   memorial: { icon: "🎖️", label: "Memorial de guerra" },
   aeroporto: { icon: "✈️", label: "Aeroporto internacional" },
   universidade: { icon: "🎓", label: "Universidade" },
+  // nas duas épocas, só gerado: as cinco maravilhas do mundo
+  maravilha: { icon: "🌟", label: "Maravilha do mundo" },
 } as const;
 export type MarkerType = keyof typeof MARKER_TYPES;
 
@@ -82,6 +85,9 @@ export interface Marker {
   y: number;
   name: string;
   legend: string;
+  /** A maravilha e a cidade onde ela fica (só nos marcadores de maravilha). */
+  wonder?: Wonder;
+  burg?: string;
 }
 
 export interface Society {
@@ -211,6 +217,86 @@ const ERA_MARKERS: Record<"atual", Partial<Record<MarkerType, EraMarker>>> = {
 };
 
 const geoCache = new WeakMap<Derived, Geography>();
+
+const WONDER_TEXT: Record<Wonder, { name: string; legend: string; icon: string }> = {
+  farol: {
+    icon: "🗼",
+    name: "Farol Eterno de",
+    legend: "A chama no alto da torre nunca se apagou; vê-se do mar a várias léguas.",
+  },
+  piramide: {
+    icon: "🔺",
+    name: "Grande Pirâmide de",
+    legend: "Blocos maiores que uma casa e um cume dourado que brilha ao amanhecer.",
+  },
+  colosso: {
+    icon: "🗿",
+    name: "Colosso de",
+    legend: "Um gigante de bronze com a lança erguida vigia quem chega à cidade.",
+  },
+  jardins: {
+    icon: "🌿",
+    name: "Jardins Suspensos de",
+    legend: "Terraços floridos uns sobre os outros, regados por uma cascata que não para.",
+  },
+  arena: {
+    icon: "🏟️",
+    name: "Grande Arena de",
+    legend: "Cabe a cidade inteira nas arquibancadas, em dias de jogos e festas.",
+  },
+};
+
+/** A maravilha erguida na cidade, se houver (mesmo com o marcador já editado). */
+export function wonderAt(
+  markers: readonly Marker[],
+  burg: { x: number; y: number },
+): Wonder | undefined {
+  const near = markers.find(
+    (m) => m.type === "maravilha" && Math.hypot(m.x - burg.x, m.y - burg.y) < 2,
+  );
+  if (!near) return undefined;
+  return near.wonder ?? WONDERS.find((w) => WONDER_TEXT[w].icon === near.icon);
+}
+
+/** Cinco maravilhas em cinco cidades bem distantes umas das outras (o farol no litoral). */
+function wondersOf(map: WorldMap, d: Derived): Marker[] {
+  const land = map.burgs.filter((b) => d.land[cellOf(b.x, b.y)]);
+  if (!land.length) return [];
+  const coastal = (b: { x: number; y: number }) =>
+    [-2, -1, 1, 2].some((k) => !d.land[cellOf(b.x + k, b.y)] || !d.land[cellOf(b.x, b.y + k)]);
+  const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = Math.abs(a.x - b.x);
+    return Math.hypot(Math.min(dx, COLS - dx), a.y - b.y);
+  };
+  const pick = rng(map.options.seed ^ 0x57a5);
+  const chosen: typeof land = [];
+  const order: Wonder[] = ["farol", ...WONDERS.filter((w) => w !== "farol")];
+  return order.flatMap((wonder) => {
+    let pool = land.filter((b) => !chosen.includes(b));
+    if (wonder === "farol" && pool.some(coastal)) pool = pool.filter(coastal);
+    if (!pool.length) return [];
+    let burg = pool[Math.floor(pick() * pool.length)]!;
+    if (chosen.length) {
+      const far = (b: (typeof land)[number]) => Math.min(...chosen.map((c) => apart(b, c)));
+      for (const b of pool) if (far(b) > far(burg)) burg = b;
+    }
+    chosen.push(burg);
+    const text = WONDER_TEXT[wonder];
+    return [
+      {
+        key: "",
+        type: "maravilha" as const,
+        x: burg.x - 0.6,
+        y: burg.y - 0.7,
+        name: `${text.name} ${burg.name}`,
+        legend: text.legend,
+        icon: text.icon,
+        wonder,
+        burg: burg.id,
+      },
+    ];
+  });
+}
 
 export function deriveSociety(map: WorldMap, d: Derived): Society {
   const era = eraOf(map);
@@ -660,6 +746,8 @@ export function deriveSociety(map: WorldMap, d: Derived): Society {
       }
     });
   }
+
+  markers.push(...wondersOf(map, d));
 
   // Chave de cada gerado; tira os que o autor ocultou e põe os dele.
   for (const m of markers) m.key = `g:${m.type}:${m.name}`;

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -96,7 +97,13 @@ import {
   setBakeTexture,
   type MapMode,
 } from "../../world/worldRender";
-import { deriveSociety, MARKER_TYPES, MARKER_TYPES_BY_ERA, type Marker } from "../../world/society";
+import {
+  deriveSociety,
+  MARKER_TYPES,
+  MARKER_TYPES_BY_ERA,
+  wonderAt,
+  type Marker,
+} from "../../world/society";
 import { bigNumber, ruralPopulation, settlementInfo } from "../../world/settlement";
 import { drawWorld, stateMask, type BurgMeta } from "./worldDraw";
 import { PolarView } from "./PolarView";
@@ -1123,14 +1130,28 @@ function WorldEditor({
     const result = planet.result;
     if (!gpu || !result) return null;
     /** A água sob o desenho da cidade, como o relevo a mostra. */
-    return (b: Burg) => {
-      const size = { w: MAP_W, h: MAP_H };
+    // `stretch`: no globe, a cidade cobre mais graus de longitude longe do equador
+    return (b: Burg, stretch: number) => {
+      const size = { w: Math.round(MAP_W * stretch), h: MAP_H };
       const zoom = MAP_W / CITY_CELLS;
-      const at = { s: zoom, x: MAP_W / 2 - b.x * zoom, y: MAP_H / 2 - b.y * zoom };
+      const at = { s: zoom, x: size.w / 2 - b.x * zoom, y: MAP_H / 2 - b.y * zoom };
       return renderFlat(result, at, size, size, { streets: false, rivers: true, water: true });
     };
   }, [gpu, planet.result]);
-  const drawCities = useCityLayer(shown, derived, session.project.notes, underWater);
+  const aboutCity = useCallback(
+    (b: Burg) => ({
+      sector: economy.cities.get(b.id)?.main,
+      wonder: wonderAt(society.markers, b),
+    }),
+    [economy, society],
+  );
+  const [drawCities, cityCenter, drawGlobeCities] = useCityLayer(
+    shown,
+    derived,
+    session.project.notes,
+    underWater,
+    aboutCity,
+  );
   /** Visual das cidades: foto no Satélite, mapa de ruas no resto. */
   const cityLook = mode === "satelite" && !streets ? "satelite" : "mapa";
 
@@ -1718,7 +1739,7 @@ function WorldEditor({
         factor: (pc.s0 * p.d) / pc.d0 / now.s,
         mx: p.cx,
         my: p.cy,
-        burgs: map.burgs,
+        burgs: map.burgs.map(cityCenter),
         min: fitScale(size),
         max: MAX_S,
       });
@@ -1870,7 +1891,7 @@ function WorldEditor({
       factor: ((running ? w.target : now.s) * f) / now.s,
       mx: w.mx,
       my: w.my,
-      burgs: map.burgs,
+      burgs: map.burgs.map(cityCenter),
       min: fitScale(size),
       max: MAX_S,
     });
@@ -1908,7 +1929,7 @@ function WorldEditor({
       factor: f,
       mx: size.w / 2,
       my: size.h / 2,
-      burgs: map.burgs,
+      burgs: map.burgs.map(cityCenter),
       min: fitScale(size),
       max: MAX_S,
     });
@@ -2064,6 +2085,7 @@ function WorldEditor({
       <div className="wm-canvas" ref={wrap}>
         {globe && (
           <GlobeView
+            drawCities={layers.cidades ? drawGlobeCities : undefined}
             map={map}
             derived={derived}
             base={sharp}
@@ -2617,6 +2639,7 @@ function WorldEditor({
             derived={derived}
             cultures={map.cultures ?? []}
             economy={economy.cities.get(burg.id)}
+            wonder={wonderAt(society.markers, burg)}
             era={map.options.era ?? "fantasia"}
             attachments={session.attachments}
             onClose={() => setSelected(null)}
@@ -2625,7 +2648,8 @@ function WorldEditor({
                 ? undefined
                 : () => {
                     setSelected(null);
-                    flyTo(burg.x, burg.y, 2400, 1400);
+                    const to = cityCenter(burg);
+                    flyTo(to.x, to.y, 1800, 1400);
                   }
             }
             onRename={(name) => {

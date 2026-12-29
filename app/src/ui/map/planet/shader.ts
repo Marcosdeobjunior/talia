@@ -89,23 +89,12 @@ float urban(vec3 p, float foot, out vec3 tone) {
     float v = 1.0 - smoothstep(0.45, 1.1, edge);
     if (v > u) {
       u = v;
-      // telhados miúdos, como numa foto
-      float block = vnoise(q * 7.0 + o), roof = vnoise(q * 13.0 + o + 5.0);
+      // telhados miúdos, como numa foto; some quando cada mancha passaria de uns
+      // pixels, para não virar um quadriculado
+      float fine = 1.0 - smoothstep(2.0, 6.0, R / 13.0 / foot);
+      float block = vnoise(q * 7.0 + o) * fine, roof = vnoise(q * 13.0 + o + 5.0) * fine;
       tone = mix(S(112.0, 106.0, 96.0), S(158.0, 150.0, 138.0), clamp(block + 0.5, 0.0, 1.0));
       tone = mix(tone, S(132.0, 86.0, 66.0), smoothstep(0.08, 0.4, roof) * 0.75);
-      // quarteirões e ruas, quando cabem na tela (de muito perto, as casas os substituem)
-      vec3 c0 = towns[i].xyz;
-      vec3 east = normalize(vec3(c0.z, 0.0, -c0.x) + vec3(1e-6, 0.0, 0.0)), north = cross(c0, east);
-      float a = float(i) * 2.4 + 0.5 * vnoise(q * 1.7 + o);
-      vec2 g = mat2(cos(a), -sin(a), sin(a), cos(a)) * vec2(dot(q, east), dot(q, north)) * 8.0;
-      float cell = R / 8.0 / foot; // lado do quarteirão em pixels
-      float seen = smoothstep(3.0, 7.0, cell) * (1.0 - smoothstep(60.0, 130.0, cell));
-      if (seen > 0.0) {
-        tone *= 1.0 + seen * 0.5 * (hash3(ivec3(ivec2(floor(g)), i)).x - 0.5);
-        vec2 edge2 = abs(fract(g) - 0.5);
-        float street = smoothstep(0.5 - max(0.1, 1.2 / cell), 0.5, max(edge2.x, edge2.y));
-        tone = mix(tone, S(180.0, 170.0, 148.0), street * seen * 0.8);
-      }
     }
   }
   return u;
@@ -167,7 +156,9 @@ Surf surface(vec3 p, float foot) {
   if (close > 0.0 && !sea) {
     float q = max(foot * 1.5, 0.00008);
     float a0 = fbm_lod(p0, 1500.0, 5, foot);
-    g += vec2(fbm_lod(p0 + e * q, 1500.0, 5, foot) - a0, fbm_lod(p0 + n * q, 1500.0, 5, foot) - a0) / q * 0.000035 * (0.12 + relief) * close;
+    // muito de perto a ruga fina viraria um pontilhado sujo: amacia
+    float fine = mix(0.2, 1.0, smoothstep(0.000008, 0.00012, foot));
+    g += vec2(fbm_lod(p0 + e * q, 1500.0, 5, foot) - a0, fbm_lod(p0 + n * q, 1500.0, 5, foot) - a0) / q * 0.000035 * (0.12 + relief) * close * fine;
   }
   g *= sea ? ex * 0.42 : ex;
   float conc = ((hE + hW + hN + hS) * 0.25 - h) / d / 6371.0 * ex;
@@ -185,10 +176,13 @@ Surf surface(vec3 p, float foot) {
   // rios: os maiores aparecem de longe, os menores conforme a aproximação
   float gr = foot / 0.00153;
   float far = smoothstep(0.55, 2.4, gr);
-  // bem de perto o leito estreita: na escala das ruas, o rio do mapa cobriria a cidade
-  float street = 1.0 - smoothstep(0.000015, 0.00008, foot);
-  float ra = line_aa(wt.x, mix(mix(0.62, 0.70, far), 0.92, street), max(gr * 1.1, mix(0.10, 0.02, street))) * (1.0 - far * 0.92);
-  float rb = line_aa(wt.y, mix(mix(0.55, 0.42, far), 0.88, street), max(gr * 1.0, mix(0.10, 0.02, street))) * (1.0 - smoothstep(3.0, 7.0, gr) * 0.7);
+  // o mesmo leito em qualquer zoom (as ruas das cidades é que o contornam)
+  // bem de perto a margem fica nítida e um pouco recortada, em vez de uma névoa
+  float near_bank = 1.0 - smoothstep(0.00002, 0.0003, foot);
+  float soft = mix(0.10, 0.02, near_bank);
+  float bank = near_bank * 0.07 * fbm_lod(p0 + 1.7, 900.0, 5, foot);
+  float ra = line_aa(wt.x + bank, mix(0.62, 0.70, far), max(gr * 1.1, soft)) * (1.0 - far * 0.92);
+  float rb = line_aa(wt.y + bank, mix(0.55, 0.42, far), max(gr * 1.0, soft)) * (1.0 - smoothstep(3.0, 7.0, gr) * 0.7);
   float river = sea ? 0.0 : max(ra, rb) * k_rivers * (1.0 - lake);
   s.river = river;
 
@@ -214,7 +208,8 @@ Surf surface(vec3 p, float foot) {
     c = mix(c, S(238.0, 243.0, 248.0), snow);
     c = mix(c, S(206.0, 192.0, 156.0), (1.0 - smoothstep(0.2, 1.4, coast_px)) * 0.28 * (1.0 - snow) * close);
     vec3 tone;
-    s.town = urban(p0, foot, tone) * (1.0 - river);
+    // de perto, quem desenha a cidade são as ruas e casas
+    s.town = urban(p0, foot, tone) * (1.0 - river) * smoothstep(0.000032, 0.00012, foot);
     // de longe, mais clara: senão se perde no verde
     tone = mix(tone, S(196.0, 184.0, 170.0), smoothstep(0.0004, 0.003, foot) * 0.6);
     // bem de perto as casas são desenhadas por cima: aqui fica só o chão
@@ -326,7 +321,9 @@ void main() {
     // linhas do mapa, por cima do relevo (de noite, apagadas)
     float lat = asin(clamp(p.y, -1.0, 1.0)), lon = atan(p.x, p.z);
     vec4 over = texture(t_over, vec2(fract((lon + PI) / (2.0 * PI)), (PI * 0.5 - lat) / PI));
-    c = mix(c, to_linear(over.rgb) * (0.03 + 0.72 * day), over.a);
+    // de perto elas virariam faixas borradas: somem antes
+    float texel = 2.0 * PI / float(textureSize(t_over, 0).x);
+    c = mix(c, to_linear(over.rgb) * (0.03 + 0.72 * day), over.a * smoothstep(texel * 0.12, texel * 0.4, foot));
     // nuvens com autossombra
     if (k_clouds > 0.0) {
       vec2 cl = clouds_at(p, lod);

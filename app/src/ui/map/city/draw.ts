@@ -3,17 +3,25 @@
  * com sombra, lavouras, árvores) e "mapa" (ruas claras e contorno dos prédios).
  * Só o que se constrói é pintado: o terreno e a água são os do mapa.
  */
-import { modelLabel } from "../../../world/buildingModels";
-import type { Pt } from "../../../world/geom";
-import { hash, noise } from "../../../world/planet/noise";
-import { MAP_H, MAP_W, type VillageMap } from "../../../world/village";
-import { footprint, lookOf, paintModel, paintModelFlat } from "./models";
-import { onLand } from "./onLand";
+import {
+  modelLabel,
+  PUBLIC,
+  SHOPS,
+  WONDERS,
+  type BuildingModel,
+} from "../../../world/buildingModels";
+import { distToSegment, type Pt } from "../../../world/geom";
+import { MAP_H, MAP_W, type Building, type VillageMap } from "../../../world/village";
+import { footprint, lookOf, paintModel, paintModelFlat, paintShadow } from "./models";
+import { CITY_CELLS, DEEP_S } from "./zoom";
 
-/** Pixels da imagem por unidade do desenho (2400 × 1500). */
-const K = 5;
+/** Pixels da imagem por unidade do desenho (2560 × 1600). */
+const K = 4;
 /** Metros que uma unidade do desenho representa (para a escala). */
 export const METRES_PER_UNIT = 2;
+
+type Look = "satelite" | "mapa";
+type Road = VillageMap["roads"][number];
 
 function path(ctx: CanvasRenderingContext2D, pts: readonly Pt[], close = true) {
   ctx.beginPath();
@@ -40,206 +48,376 @@ function disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
 const shift = (pts: readonly Pt[], dx: number, dy: number) =>
   pts.map(([x, y]) => [x + dx, y + dy] as Pt);
 
-/** Granulado de foto, num ladrilho repetido. */
-let grain: HTMLCanvasElement | null = null;
-function grainTile() {
-  if (grain) return grain;
-  grain = document.createElement("canvas");
-  grain.width = grain.height = 256;
-  const ctx = grain.getContext("2d")!;
-  const img = ctx.createImageData(256, 256);
-  for (let y = 0; y < 256; y++)
-    for (let x = 0; x < 256; x++) {
-      const i = (y * 256 + x) * 4;
-      // as manchas largas se repetem sem emenda a cada ladrilho
-      const wrap = Math.min(x, 255 - x, y, 255 - y) / 40;
-      const k = hash(x, y, 1) - 0.5 + noise(x / 38, y / 38, 0.5) * 0.7 * Math.min(1, wrap);
-      const v = k > 0 ? 255 : 0;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-      img.data[i + 3] = Math.min(255, Math.abs(k) * 52);
+/** Caminhos primeiro, a via principal por cima. */
+const byRank = (roads: Road[]) => {
+  const rank = (r: Road) => (r.main ? 3 : r.kind === "estrada" ? 2 : r.kind === "caminho" ? 0 : 1);
+  return [...roads].sort((a, b) => rank(a) - rank(b));
+};
+
+/** As bordas de todas as vias e só então os leitos: os cruzamentos ficam lisos. */
+function paintRoads(
+  ctx: CanvasRenderingContext2D,
+  roads: Road[],
+  casing: (r: Road) => [number, string],
+  bed: (r: Road) => [number, string],
+) {
+  const sorted = byRank(roads);
+  for (const paint of [casing, bed])
+    for (const r of sorted) {
+      path(ctx, r.points, false);
+      stroke(ctx, ...paint(r));
     }
-  ctx.putImageData(img, 0, 0);
-  return grain;
 }
 
 function tree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  disc(ctx, x + r * 0.7, y + r * 0.7, r);
-  fill(ctx, "rgba(10,20,8,.45)");
+  disc(ctx, x + r * 0.6, y + r * 0.6, r);
+  fill(ctx, "rgba(10,20,8,.35)");
   const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, 0, x, y, r);
-  g.addColorStop(0, "#6f8a3e");
-  g.addColorStop(1, "#2c3f1c");
+  g.addColorStop(0, "#789444");
+  g.addColorStop(1, "#2f451f");
   disc(ctx, x, y, r);
   fill(ctx, g);
 }
 
-/** Sombra, telhado e cumeeira de cada construção, com a luz do noroeste. */
-function satellite(ctx: CanvasRenderingContext2D, v: VillageMap) {
-  ctx.lineCap = ctx.lineJoin = "round";
-  // roças: um tom por cima do chão, que continua aparecendo
+/** Chão pisado em volta das casas, em manchas suaves que se perdem no terreno. */
+function paintGround(ctx: CanvasRenderingContext2D, v: VillageMap) {
+  const tone =
+    v.style === "deserto" ? "196,170,122" : v.style === "neve" ? "196,200,204" : "152,140,112";
+  for (const b of v.buildings) {
+    const [x, y] = b.center;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 18);
+    g.addColorStop(0, `rgba(${tone},.24)`);
+    g.addColorStop(1, `rgba(${tone},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 18, y - 18, 36, 36);
+  }
+}
+
+function paintFields(ctx: CanvasRenderingContext2D, v: VillageMap) {
+  const crops = ["#8a8c46", "#b39a52", "#5f7a34", "#9c7c4e"];
   v.fields.forEach((f, i) => {
     path(ctx, f.corners);
-    fill(ctx, `rgba(${["140,142,74", "176,154,88", "96,116,54", "158,128,84"][i % 4]},.42)`);
+    fill(ctx, crops[i % crops.length]!);
     ctx.save();
     ctx.clip();
     const [cx, cy] = f.corners[0]!;
     const dx = Math.cos(f.angle);
     const dy = Math.sin(f.angle);
-    for (let o = -90; o < 90; o += 2.2) {
+    for (let o = -60; o < 60; o += 2.6) {
       ctx.beginPath();
-      ctx.moveTo(cx - dy * o - dx * 90, cy + dx * o - dy * 90);
-      ctx.lineTo(cx - dy * o + dx * 90, cy + dx * o + dy * 90);
-      stroke(ctx, 0.6, "rgba(40,35,15,.18)");
+      ctx.moveTo(cx - dy * o - dx * 60, cy + dx * o - dy * 60);
+      ctx.lineTo(cx - dy * o + dx * 60, cy + dx * o + dy * 60);
+      stroke(ctx, 1, i % 2 ? "rgba(250,235,170,.22)" : "rgba(40,35,15,.22)");
     }
     ctx.restore();
+    path(ctx, f.corners);
+    stroke(ctx, 1, "rgba(52,66,28,.75)");
   });
-  // chão pisado em volta das casas, que se perde no terreno
-  for (const b of v.buildings) {
-    const [x, y] = b.center;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 16);
-    g.addColorStop(0, "rgba(148,136,114,.3)");
-    g.addColorStop(1, "rgba(148,136,114,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x - 16, y - 16, 32, 32);
+}
+
+function paintPlaza(ctx: CanvasRenderingContext2D, v: VillageMap) {
+  const p = v.plaza;
+  if (!p) return;
+  disc(ctx, p.x, p.y, p.r);
+  fill(ctx, "#b9ab8c");
+  stroke(ctx, 0.8, "#8f8268");
+  disc(ctx, p.x, p.y, p.r * 0.7);
+  stroke(ctx, 0.6, "rgba(120,106,82,.6)");
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x + Math.cos(a) * p.r * 0.34, p.y + Math.sin(a) * p.r * 0.34);
+    ctx.lineTo(p.x + Math.cos(a) * p.r * 0.7, p.y + Math.sin(a) * p.r * 0.7);
+    stroke(ctx, 0.4, "rgba(120,106,82,.5)");
   }
-  for (const r of v.roads) {
-    path(ctx, r.points, false);
-    stroke(ctx, r.width + 1, "rgba(52,42,26,.22)");
-    stroke(ctx, r.width * 0.8, v.era ? "rgba(92,94,96,.85)" : "rgba(186,168,134,.78)");
-    if (v.era && r.main) {
-      ctx.setLineDash([4, 4]);
-      stroke(ctx, 0.35, "rgba(217,207,140,.8)");
-      ctx.setLineDash([]);
-    }
-  }
-  if (v.plaza) {
-    disc(ctx, v.plaza.x, v.plaza.y, v.plaza.r);
-    fill(ctx, "rgba(176,164,140,.7)");
-  }
-  for (const t of v.trees) tree(ctx, t.x, t.y, t.r * 0.9);
+  disc(ctx, p.x, p.y, p.r * 0.24);
+  fill(ctx, "#cfc6b0");
+  disc(ctx, p.x, p.y, p.r * 0.17);
+  fill(ctx, "#4a9ab5");
+  disc(ctx, p.x, p.y, p.r * 0.05);
+  fill(ctx, "#eef6f8");
+}
+
+/** Construção sem modelo: tenda, cabana, templo, armazém e casebre. */
+function paintPlain(ctx: CanvasRenderingContext2D, b: Building, v: VillageMap) {
   const roofs = v.era
     ? ["#b4b6b4", "#96705e", "#c9c4b8", "#7f858a"]
     : ["#9c6450", "#86553f", "#a87a5c", "#7c6a58"];
-  for (const b of v.buildings) {
-    if (b.model) {
-      paintModel(ctx, b, v.era);
-      continue;
+  const color = b.kind === "templo" ? "#c3bdaf" : roofs[b.tone % roofs.length]!;
+  const [cx, cy] = b.center;
+  if (b.roof === "tenda" || b.roof === "redondo") {
+    const [a, c] = [b.corners[0]!, b.corners[1]!];
+    const r = Math.hypot(c[0] - a[0], c[1] - a[1]) / 2;
+    disc(ctx, cx, cy, r);
+    fill(
+      ctx,
+      b.roof === "tenda" ? ["#d8c7a0", "#c5ab7e", "#e2d5b5", "#b79c72"][b.tone % 4]! : color,
+    );
+    stroke(ctx, 0.4, "rgba(40,28,16,.6)");
+    for (let i = 0; i < 7; i++) {
+      const k = (i / 7) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(k) * r, cy + Math.sin(k) * r);
+      stroke(ctx, 0.3, "rgba(40,28,16,.35)");
     }
-    const pts = b.corners;
-    const height = Math.min(7, 1 + b.floors * (v.era ? 0.8 : 0.7));
-    for (let s = 1; s <= 3; s++) {
-      path(ctx, shift(pts, (height * s) / 3, (height * s) / 3));
-      fill(ctx, "rgba(8,14,20,.3)");
-    }
-    path(ctx, pts);
-    fill(ctx, b.kind === "templo" ? "#b9b4a8" : roofs[b.tone % roofs.length]!);
-    stroke(ctx, 0.25, "rgba(20,14,10,.45)");
-    const [cx, cy] = b.center;
-    if (v.era && (b.roof === "plano" || !b.roof) && b.floors > 1) {
-      path(
-        ctx,
-        pts.map(([x, y]) => [cx + (x - cx) * 0.78, cy + (y - cy) * 0.78] as Pt),
-      );
-      fill(ctx, "rgba(255,255,255,.14)");
-      ctx.fillStyle = "#6b7077";
-      ctx.fillRect(cx - 1, cy - 1, 2, 1.6);
-    } else if (pts.length === 4) {
-      // cumeeira no lado comprido; luz numa água, sombra na outra
-      let q = pts;
-      const len = (i: number, j: number) => Math.hypot(q[j]![0] - q[i]![0], q[j]![1] - q[i]![1]);
-      if (len(0, 1) < len(1, 2)) q = [q[1]!, q[2]!, q[3]!, q[0]!];
-      const m1: Pt = [(q[0]![0] + q[3]![0]) / 2, (q[0]![1] + q[3]![1]) / 2];
-      const m2: Pt = [(q[1]![0] + q[2]![0]) / 2, (q[1]![1] + q[2]![1]) / 2];
-      path(ctx, [q[0]!, q[1]!, m2, m1]);
-      fill(ctx, "rgba(255,240,215,.18)");
-      path(ctx, [m1, m2, q[2]!, q[3]!]);
-      fill(ctx, "rgba(0,0,0,.22)");
-      path(ctx, [m1, m2], false);
-      stroke(ctx, 0.35, "rgba(255,235,210,.35)");
-    }
+    return;
   }
-  for (const [wall, width] of [
-    [v.wall, 4],
-    [v.citadel, 3],
-  ] as const) {
-    if (!wall) continue;
-    path(ctx, shift(wall, 2.5, 2.5));
-    stroke(ctx, width + 0.5, "rgba(8,14,20,.3)");
-    path(ctx, wall);
-    stroke(ctx, width, "#8f887a");
-    stroke(ctx, width * 0.35, "#b9b2a2");
-    for (const [x, y] of wall) {
-      disc(ctx, x, y, width);
-      fill(ctx, "#a59e8f");
-      stroke(ctx, 0.6, "#5f594e");
-    }
+  path(ctx, b.corners);
+  fill(ctx, color);
+  stroke(ctx, 0.3, "rgba(20,14,10,.5)");
+  // cumeeira no lado comprido; luz numa água, sombra na outra
+  let q = b.corners;
+  const len = (i: number, j: number) => Math.hypot(q[j]![0] - q[i]![0], q[j]![1] - q[i]![1]);
+  if (len(0, 1) < len(1, 2)) q = [q[1]!, q[2]!, q[3]!, q[0]!];
+  const m1: Pt = [(q[0]![0] + q[3]![0]) / 2, (q[0]![1] + q[3]![1]) / 2];
+  const m2: Pt = [(q[1]![0] + q[2]![0]) / 2, (q[1]![1] + q[2]![1]) / 2];
+  path(ctx, [q[0]!, q[1]!, m2, m1]);
+  fill(ctx, "rgba(255,240,215,.2)");
+  path(ctx, [m1, m2, q[2]!, q[3]!]);
+  fill(ctx, "rgba(0,0,0,.22)");
+  if (b.kind === "templo") {
+    disc(ctx, cx, cy, 2.6);
+    fill(ctx, "#d9b45a");
   }
-  // granulado de foto, só sobre o que foi pintado
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalCompositeOperation = "source-atop";
-  ctx.fillStyle = ctx.createPattern(grainTile(), "repeat")!;
-  ctx.fillRect(0, 0, MAP_W * K, MAP_H * K);
-  ctx.restore();
 }
+
+function paintPlainShadow(ctx: CanvasRenderingContext2D, b: Building, era?: "atual") {
+  const height = Math.min(7, 1 + b.floors * (era ? 0.8 : 0.7));
+  for (let s = 1; s <= 3; s++) {
+    path(ctx, shift(b.corners, (height * s) / 3, (height * s) / 3));
+    fill(ctx, "rgba(8,14,20,.2)");
+  }
+}
+
+/** A cidadela: pátio calçado, muro com torres e a torre de menagem no meio. */
+function paintCitadel(ctx: CanvasRenderingContext2D, v: VillageMap) {
+  const c = v.citadel!;
+  path(ctx, c);
+  fill(ctx, "#a89c82");
+  const mid: Pt = [(c[0]![0] + c[2]![0]) / 2, (c[0]![1] + c[2]![1]) / 2];
+  const keep = (k: number) =>
+    c.map(([x, y]) => [mid[0] + (x - mid[0]) * k, mid[1] + (y - mid[1]) * k] as Pt);
+  const walls = keep(0.52);
+  for (let s = 1; s <= 4; s++) {
+    path(ctx, shift(walls, s * 2, s * 2));
+    fill(ctx, "rgba(8,14,20,.18)");
+  }
+  path(ctx, walls);
+  fill(ctx, "#b5ae9d");
+  stroke(ctx, 0.6, "#5f594e");
+  const roof = keep(0.38);
+  roof.forEach((p, i) => {
+    path(ctx, [p, roof[(i + 1) % 4]!, mid]);
+    fill(ctx, ["#7a4432", "#8b4f39", "#a86a4c", "#965a41"][i]!);
+  });
+  for (const [x, y] of walls) {
+    disc(ctx, x, y, 2.6);
+    fill(ctx, "#8b4a36");
+    stroke(ctx, 0.5, "#4a2a1c");
+  }
+  disc(ctx, mid[0], mid[1], 1.2);
+  fill(ctx, "#e8c34a");
+  paintWall(ctx, c, 3, v.gates);
+}
+
+/** Muralha com portões onde as vias passam. */
+function paintWall(
+  ctx: CanvasRenderingContext2D,
+  wall: Pt[],
+  width: number,
+  gates: VillageMap["gates"],
+) {
+  const open = (p: Pt) => gates.some((g) => Math.hypot(p[0] - g.x, p[1] - g.y) < g.width / 2 + 2);
+  const runs: Pt[][] = [[]];
+  const posts: Pt[] = [];
+  let was = open(wall[0]!);
+  for (let i = 0; i < wall.length; i++) {
+    const a = wall[i]!;
+    const b = wall[(i + 1) % wall.length]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    for (let k = 0; k < steps; k++) {
+      const p: Pt = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
+      const gap = open(p);
+      if (gap !== was) posts.push(p);
+      was = gap;
+      if (gap) {
+        if (runs[runs.length - 1]!.length) runs.push([]);
+      } else runs[runs.length - 1]!.push(p);
+    }
+  }
+  if (!open(wall[0]!)) runs[runs.length - 1]!.push(wall[0]!);
+  for (const run of runs) {
+    if (run.length < 2) continue;
+    path(ctx, shift(run, 2.5, 2.5), false);
+    stroke(ctx, width + 0.5, "rgba(8,14,20,.3)");
+    path(ctx, run, false);
+    stroke(ctx, width, "#8f887a");
+    stroke(ctx, width * 0.35, "#c2bbaa");
+  }
+  const towers = [...wall.filter((p) => !open(p)), ...posts];
+  for (const [x, y] of towers) {
+    disc(ctx, x + 1.5, y + 1.5, width);
+    fill(ctx, "rgba(8,14,20,.3)");
+    disc(ctx, x, y, width);
+    fill(ctx, "#a9a292");
+    stroke(ctx, 0.6, "#5f594e");
+    disc(ctx, x, y, width * 0.45);
+    fill(ctx, "#8b4a36");
+  }
+}
+
+function paintDocks(ctx: CanvasRenderingContext2D, v: VillageMap, look: Look) {
+  for (const d of v.docks) {
+    path(ctx, d.pier);
+    fill(ctx, look === "mapa" ? "#e8e6e0" : "#8a6a44");
+    stroke(ctx, 0.5, look === "mapa" ? "#bfbbb1" : "#4a3520");
+    for (const boat of d.boats) {
+      const c = Math.cos(boat.angle);
+      const s = Math.sin(boat.angle);
+      const at = (x: number, y: number): Pt => [
+        boat.x + x * c * boat.len - y * s * boat.len,
+        boat.y + x * s * boat.len + y * c * boat.len,
+      ];
+      path(ctx, [at(-0.5, -0.17), at(0.22, -0.19), at(0.55, 0), at(0.22, 0.19), at(-0.5, 0.17)]);
+      fill(ctx, look === "mapa" ? "#8fb8e0" : "#6f4a2c");
+      stroke(ctx, 0.4, "#f0e6d0");
+    }
+  }
+}
+
+/** Visto de cima: cada construção virada para a via, com o caminho até a porta. */
+function satellite(ctx: CanvasRenderingContext2D, v: VillageMap) {
+  ctx.lineCap = ctx.lineJoin = "round";
+  paintGround(ctx, v);
+  paintFields(ctx, v);
+  const dirt = v.style === "deserto" ? "#d2b887" : v.style === "neve" ? "#c9c9c6" : "#bca982";
+  paintRoads(
+    ctx,
+    v.roads,
+    (r) => [r.width + 1.4, r.kind === "caminho" ? "rgba(70,56,32,.35)" : "rgba(52,42,26,.6)"],
+    (r) => [
+      r.width,
+      v.era && r.kind !== "caminho" ? "#6d7074" : r.kind === "caminho" ? "#a58e64" : dirt,
+    ],
+  );
+  if (v.era)
+    for (const r of v.roads) {
+      if (!r.main) continue;
+      path(ctx, r.points, false);
+      ctx.setLineDash([4, 4]);
+      stroke(ctx, 0.35, "#e3d58a");
+      ctx.setLineDash([]);
+    }
+  for (const b of v.buildings) {
+    if (!b.entry) continue;
+    path(ctx, [b.entry.door, b.entry.street], false);
+    ctx.lineCap = "butt";
+    stroke(ctx, 1.8, v.era ? "#c7c5bd" : "#d9c9a2");
+    ctx.lineCap = "round";
+  }
+  paintPlaza(ctx, v);
+  paintDocks(ctx, v, "satelite");
+  for (const b of v.buildings)
+    if (b.model) paintShadow(ctx, b, v.era);
+    else paintPlainShadow(ctx, b, v.era);
+  for (const t of v.trees) tree(ctx, t.x, t.y, t.r * 0.9);
+  for (const b of v.buildings) {
+    if (b.model) paintModel(ctx, b, v.era, v.style);
+    else paintPlain(ctx, b, v);
+  }
+  if (v.citadel) paintCitadel(ctx, v);
+  if (v.wall) paintWall(ctx, v.wall, 4, v.gates);
+}
+
+/** Cores do chão por bairro no modo Mapa. */
+const ZONES: Record<string, string> = {
+  centro: "#fbf0cf",
+  comercial: "#fbf0cf",
+  industrial: "#e4e4ec",
+  porto: "#dfe9f2",
+  rural: "#e5f0d6",
+  residencial: "#f1efe9",
+};
 
 function streets(ctx: CanvasRenderingContext2D, v: VillageMap) {
   ctx.lineCap = ctx.lineJoin = "round";
+  // o chão de cada bairro, sem emendas (pintado à parte e aplicado de uma vez)
+  const zones = document.createElement("canvas");
+  zones.width = MAP_W * K;
+  zones.height = MAP_H * K;
+  const z = zones.getContext("2d")!;
+  z.scale(K, K);
+  for (const b of v.buildings) {
+    disc(z, b.center[0], b.center[1], 13);
+    fill(z, ZONES[v.districts[b.district ?? 0]?.kind ?? "residencial"]!);
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(zones, 0, 0, MAP_W, MAP_H);
+  ctx.restore();
   for (const f of v.fields) {
     path(ctx, f.corners);
-    fill(ctx, "rgba(227,239,214,.75)");
-    stroke(ctx, 0.4, "rgba(207,224,189,.9)");
+    fill(ctx, "#d9ebc4");
+    stroke(ctx, 0.6, "#c2d9a8");
   }
   for (const t of v.trees) {
-    disc(ctx, t.x, t.y, t.r * 1.7);
-    fill(ctx, "rgba(190,224,182,.8)");
+    disc(ctx, t.x, t.y, t.r * 1.5);
+    fill(ctx, "#c3e2b8");
   }
   if (v.plaza) {
     disc(ctx, v.plaza.x, v.plaza.y, v.plaza.r);
-    fill(ctx, "#ece8dc");
+    fill(ctx, "#ece5d2");
+    disc(ctx, v.plaza.x, v.plaza.y, v.plaza.r * 0.18);
+    fill(ctx, "#aad3df");
   }
-  const roads = [...v.roads].sort((a, b) => Number(a.main) - Number(b.main));
-  for (const r of roads) {
-    path(ctx, r.points, false);
-    stroke(ctx, r.width + 1.6, r.main ? "#eab95c" : "#d5d3cd");
+  const major = (r: Road) => r.main || r.kind === "estrada";
+  paintRoads(
+    ctx,
+    v.roads,
+    (r) => [r.width + 1.6, major(r) ? "#d9a441" : "#c4c1b8"],
+    (r) => [r.width, major(r) ? "#fde293" : "#ffffff"],
+  );
+  for (const b of v.buildings) {
+    if (!b.entry) continue;
+    path(ctx, [b.entry.door, b.entry.street], false);
+    ctx.lineCap = "butt";
+    stroke(ctx, 1.2, "#b9b5aa");
+    ctx.lineCap = "round";
   }
-  for (const r of roads) {
-    path(ctx, r.points, false);
-    stroke(ctx, r.width, r.main ? "#fde59b" : "#ffffff");
-  }
+  paintDocks(ctx, v, "mapa");
   for (const b of v.buildings) {
     if (b.model && lookOf(b.model).flat) {
       paintModelFlat(ctx, b);
       continue;
     }
     const parts = b.model ? footprint(b.model, b.corners) : [b.corners];
-    const h = Math.min(5, 0.5 + b.floors * (v.era ? 0.6 : 0.5));
+    const h = Math.min(4, 0.5 + b.floors * (v.era ? 0.5 : 0.4));
+    const special = b.kind === "templo" || (b.model && notable(b.model));
     for (const pts of parts) {
-      const up = shift(pts, -h * 0.5, -h);
-      path(ctx, shift(pts, 0.8, 0.8));
-      fill(ctx, "rgba(90,86,76,.14)");
+      const up = shift(pts, -h * 0.4, -h * 0.8);
       pts.forEach((p, i) => {
         const j = (i + 1) % pts.length;
         path(ctx, [p, pts[j]!, up[j]!, up[i]!]);
-        fill(ctx, "#d3d0c8");
-        stroke(ctx, 0.2, "#bfbbb1");
+        fill(ctx, special ? "#d8c59a" : "#cfccc3");
       });
       path(ctx, up);
-      fill(ctx, b.kind === "templo" ? "#e9dcc0" : "#e8e6e0");
-      stroke(ctx, 0.3, "#c6c2b8");
+      fill(ctx, special ? "#efe0ba" : "#e6e3dc");
+      stroke(ctx, 0.35, special ? "#c3a86c" : "#bdb9ae");
     }
   }
-  for (const wall of [v.wall, v.citadel]) {
-    if (!wall) continue;
-    path(ctx, wall);
-    stroke(ctx, 3, "#c9c2b2");
+  if (v.citadel) {
+    path(ctx, v.citadel);
+    fill(ctx, "#efe6cc");
   }
+  for (const wall of [v.citadel, v.wall]) if (wall) paintWall(ctx, wall, 2.5, v.gates);
 }
 
 /** Esmaece as quatro bordas da imagem. */
 function feather(ctx: CanvasRenderingContext2D) {
   const w = MAP_W * K;
   const h = MAP_H * K;
-  const m = 0.14 * h;
+  const m = 0.06 * h;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "destination-out";
   for (const [x0, y0, x1, y1] of [
@@ -257,84 +435,142 @@ function feather(ctx: CanvasRenderingContext2D) {
   ctx.globalCompositeOperation = "source-over";
 }
 
-/**
- * Pinta a cidade sem fundo nenhum: o terreno é o do mapa. `water` é a máscara da
- * água ali (branco = água); nada se constrói nela.
- */
-export function paintCity(
-  v: VillageMap,
-  look: "satelite" | "mapa",
-  water: HTMLCanvasElement | null,
-): { image: HTMLCanvasElement; village: VillageMap } {
+/** Pinta a cidade sem fundo nenhum: o terreno é o do mapa. */
+export function paintCity(v: VillageMap, look: Look): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = MAP_W * K;
   c.height = MAP_H * K;
   const ctx = c.getContext("2d")!;
   ctx.scale(K, K);
-  const mask = water && waterMask(water);
-  const town = mask ? onLand(v, mask.wet) : v;
-  if (look === "mapa") streets(ctx, town);
-  else satellite(ctx, town);
-  if (mask) {
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.drawImage(mask.image, 0, 0, MAP_W, MAP_H);
-    ctx.globalCompositeOperation = "source-over";
-  }
+  if (look === "mapa") streets(ctx, v);
+  else satellite(ctx, v);
   feather(ctx);
-  return { image: c, village: town };
+  return c;
 }
 
-/** A máscara lida: onde é água, e a imagem (opaca só na água) para apagá-la. */
-function waterMask(source: HTMLCanvasElement) {
-  const image = document.createElement("canvas");
-  image.width = source.width;
-  image.height = source.height;
-  const ctx = image.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(source, 0, 0);
-  const data = ctx.getImageData(0, 0, image.width, image.height);
-  for (let i = 0; i < data.data.length; i += 4) data.data[i + 3] = data.data[i]!;
-  ctx.putImageData(data, 0, 0);
-  const wet = (x: number, y: number) => {
-    const px = Math.round((x / MAP_W) * (image.width - 1));
-    const py = Math.round((y / MAP_H) * (image.height - 1));
-    if (px < 0 || py < 0 || px >= image.width || py >= image.height) return false;
-    return data.data[(py * image.width + px) * 4 + 3]! > 127;
-  };
-  return { image, wet };
+const notable = (model: BuildingModel) =>
+  (WONDERS as readonly string[]).includes(model) || (PUBLIC as readonly string[]).includes(model);
+
+/** Quanto cada lugar importa na disputa por espaço para o nome. */
+function rankOf(b: Building): number {
+  if (b.model && (WONDERS as readonly string[]).includes(b.model)) return 0;
+  if (b.kind === "templo") return 1;
+  if (b.model && (PUBLIC as readonly string[]).includes(b.model)) return 2;
+  if (b.model && (SHOPS as readonly string[]).includes(b.model)) return 4;
+  return 3;
 }
 
-/** Nomes da cidade e dos lugares dela, em pixels de tela (nítidos em qualquer zoom). */
+/** Nomes da cidade, dos bairros, das ruas e dos lugares, em pixels de tela. */
 export function drawCityLabels(
   ctx: CanvasRenderingContext2D,
   v: VillageMap,
   rect: { x: number; y: number; w: number; h: number },
   name: string,
-  look: "satelite" | "mapa",
+  look: Look,
 ) {
   const k = rect.w / MAP_W;
   const dark = look === "satelite";
-  const text = (t: string, x: number, y: number, size: number, color: string) => {
-    ctx.font = `600 ${size}px "Inter", "Segoe UI", system-ui, sans-serif`;
+  const used: [number, number, number, number][] = [];
+  const view = ctx.canvas.getBoundingClientRect();
+  /** Escreve o nome se couber sem encostar em outro. */
+  const text = (
+    t: string,
+    ux: number,
+    uy: number,
+    size: number,
+    color: string,
+    angle = 0,
+    weight = 600,
+  ) => {
+    const x = rect.x + ux * k;
+    const y = rect.y + uy * k;
+    if (x < -100 || y < -40 || x > view.width + 100 || y > view.height + 40) return false;
+    ctx.font = `${weight} ${size}px "Inter", "Segoe UI", system-ui, sans-serif`;
+    const w = ctx.measureText(t).width + 6;
+    const h = size + 4;
+    const bw = Math.abs(Math.cos(angle)) * w + Math.abs(Math.sin(angle)) * h;
+    const bh = Math.abs(Math.sin(angle)) * w + Math.abs(Math.cos(angle)) * h;
+    const box: [number, number, number, number] = [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2];
+    if (used.some((u) => box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1]))
+      return false;
+    used.push(box);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
     ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
+    ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.5;
     ctx.strokeStyle = dark ? "rgba(0,0,0,.72)" : "rgba(255,255,255,.95)";
-    ctx.strokeText(t, rect.x + x * k, rect.y + y * k);
+    ctx.strokeText(t, 0, 0);
     ctx.fillStyle = dark ? "#ffffff" : color;
-    ctx.fillText(t, rect.x + x * k, rect.y + y * k);
+    ctx.fillText(t, 0, 0);
+    ctx.restore();
+    return true;
   };
-  // de longe só o nome da cidade; de perto, os lugares
-  if (k > 1.6) {
-    const temple = v.buildings.find((b) => b.kind === "templo");
-    if (temple) text("Templo", temple.center[0], temple.center[1] - 9, 13, "#6b6357");
-    const store = v.buildings.find((b) => b.kind === "armazem");
-    if (store) text("Armazém", store.center[0], store.center[1] - 9, 13, "#8a5a1e");
-    if (v.plaza) text("Praça", v.plaza.x, v.plaza.y + 2, 13, "#5f6368");
-    for (const b of v.buildings) {
-      const label = b.model && modelLabel(b.model, v.era);
-      if (label) text(label, b.center[0], b.center[1] - 11, 12, "#4a5568");
+
+  // de longe quem escreve o nome é o mapa-múndi
+  if (k >= (DEEP_S * CITY_CELLS) / MAP_W) {
+    // logo acima das construções (sem contar as poucas mais afastadas)
+    const tops = v.buildings.map((b) => b.center[1]).sort((a, b) => a - b);
+    const top = tops[Math.floor(tops.length * 0.05)] ?? v.center[1];
+    text(name, v.center[0], top - 18, 17, "#3c4043", 0, 700);
+  }
+  // bairros a meia distância
+  if (k > 0.9 && k < 5)
+    for (const d of v.districts)
+      text(d.name.toLocaleUpperCase("pt-BR"), d.at[0], d.at[1], 11, "#8a6d3b", 0, 700);
+  if (k <= 1.2) return;
+
+  const places = v.buildings
+    .map((b) => ({
+      b,
+      label:
+        b.kind === "templo"
+          ? "Templo"
+          : b.kind === "armazem"
+            ? "Armazém"
+            : b.model
+              ? modelLabel(b.model, v.era)
+              : null,
+    }))
+    .filter((p): p is { b: Building; label: string } => !!p.label)
+    .sort((a, b) => rankOf(a.b) - rankOf(b.b));
+  const count = new Map<string, number>();
+  for (const { b, label } of places) {
+    const rank = rankOf(b);
+    if (rank === 4 && k <= 3) continue;
+    if ((count.get(label) ?? 0) >= 2) continue;
+    const size = rank === 0 ? 14 : 12;
+    if (text(label, b.center[0], b.center[1], size, rank === 0 ? "#9a6b12" : "#4a5568"))
+      count.set(label, (count.get(label) ?? 0) + 1);
+  }
+  if (v.plaza) text("Praça", v.plaza.x, v.plaza.y + v.plaza.r * 0.6, 12, "#5f6368");
+
+  // ruas: o nome acompanha o traçado, quando o trecho comporta
+  if (k <= 2.2) return;
+  for (const r of v.roads) {
+    if (!r.name) continue;
+    ctx.font = '500 11px "Inter", "Segoe UI", system-ui, sans-serif';
+    const need = (ctx.measureText(r.name).width + 16) / k;
+    let done = false;
+    for (let i = 1; i < r.points.length && !done; i++) {
+      // um trecho quase reto, comprido o bastante, a partir deste vértice
+      const a = r.points[i - 1]!;
+      let j = i;
+      while (
+        j < r.points.length - 1 &&
+        Math.hypot(r.points[j]![0] - a[0], r.points[j]![1] - a[1]) < need
+      )
+        j++;
+      const b = r.points[j]!;
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < need) continue;
+      if (r.points.slice(i, j).some((p) => distToSegment(p, a, b) > r.width * 0.7)) continue;
+      let angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (angle > Math.PI / 2) angle -= Math.PI;
+      if (angle < -Math.PI / 2) angle += Math.PI;
+      done = text(r.name, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 11, "#5f6368", angle, 500);
     }
   }
-  text(name, v.center[0], v.center[1] - v.height * 0.33, 17, "#3c4043");
 }

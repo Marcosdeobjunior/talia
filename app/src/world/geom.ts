@@ -103,3 +103,37 @@ export function smooth(line: Pt[], passes = 2): Pt[] {
   }
   return out;
 }
+
+function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const side = (p: Pt, q: Pt, r: Pt) =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+/** A linha passa a menos de `r` do polígono (ou por dentro dele)? */
+export function lineNearPoly(poly: Pt[], line: Pt[], r: number): boolean {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const [x, y] of poly) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    if (Math.max(a[0], b[0]) < x0 - r || Math.min(a[0], b[0]) > x1 + r) continue;
+    if (Math.max(a[1], b[1]) < y0 - r || Math.min(a[1], b[1]) > y1 + r) continue;
+    if (insidePoly(a, poly) || insidePoly(b, poly)) return true;
+    for (let k = 0; k < poly.length; k++) {
+      const c = poly[k]!;
+      const d = poly[(k + 1) % poly.length]!;
+      if (segmentsCross(a, b, c, d) || distToSegment(c, a, b) < r) return true;
+      if (distToSegment(a, c, d) < r || distToSegment(b, c, d) < r) return true;
+    }
+  }
+  return false;
+}

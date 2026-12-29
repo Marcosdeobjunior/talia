@@ -632,14 +632,17 @@ direções e bustrofédon).
   com os dados de `planet/towns.ts`: direção e raio, até `MAX_TOWNS`), então ela recebe a mesma luz,
   as nuvens e o recorte pela água. Vale para o globo, o mapa plano, a foto e a exportação.
 - Cidades no zoom (`ui/map/city/`): `zoom.ts` (puro, testado) diz quando as ruas aparecem, até onde
-  se aproxima (`CITY_MAX_S`, só perto de uma cidade) e onde o zoom ancora; `useCityLayer` gera a
-  cidade da ficha sem mar e rio próprios, e `draw.ts` pinta só o que se constrói (fundo
-  transparente), tirando o que cai na máscara de água do mapa (`FlatOptions.water`, o mesmo shader;
-  `onLand.ts`). Perto, o shader estreita os leitos para o rio não cobrir a cidade. Acima de `DEEP_S`
-  as linhas do mapa-múndi saem.
-  Cada casa, comércio e prédio público tem um `model` (`world/buildingModels.ts`), escolhido por
-  `furnish` em `village.ts` com um sorteio à parte; o desenho de cada um está em `city/models.ts`
-  (partes do lote, telhado e detalhes).
+  se aproxima (`CITY_MAX_S` no plano, só perto de uma cidade; `GLOBE_MAX_ZOOM` no globo) e onde o
+  zoom ancora; `useCityLayer` gera a cidade com a água do mapa (`FlatOptions.water`, o mesmo
+  shader) passada ao gerador como `PlanEnv.wet`, guarda a imagem pronta e a desenha no plano ou, no
+  globo, por uma transformação afim em cima do ponto projetado (`GlobeSurface`). `draw.ts` pinta
+  chão, lavouras, ruas, calçadas, praça, muralha e sombras (fundo transparente) e, à parte, os
+  nomes, sem sobreposição; o desenho de cada construção (`Building.model`,
+  `world/buildingModels.ts`) está em `city/models.ts`. Acima de `DEEP_S` as linhas do mapa-múndi
+  saem.
+- Maravilhas (`wondersOf` em `world/society.ts`): cinco marcadores `maravilha`, derivados (não
+  gravados), em cidades diferentes escolhidas pela maior distância entre si; `wonderAt` diz qual é a
+  de uma cidade, para o gerador reservar o lote dela.
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,
@@ -728,17 +731,20 @@ direções e bustrofédon).
 - "Editar povoado" (`ui/map/BurgDialog.tsx`): janela flutuante do mapa-múndi. `world/settlement.ts`
   junta os campos do lugar com valores padrão tirados do mapa (população pela semente, porto/rio
   pela costa e vazão, temperatura e altitude da célula) e monta as opções da prévia, que é o
-  mesmo gerador de vila (`world/village.ts`, agora com muralha, cidadela, praça, templo e favela,
-  e com o centro sempre no meio do mapa). O estilo das construções (`ArchStyle`, escolhido por
+  mesmo gerador de vila (`world/village.ts`, com o traçado em `world/townPlan.ts`: muralha,
+  cidadela, praça, templo e favela, centro no meio do mapa ou na terra seca mais próxima). O estilo das construções (`ArchStyle`, escolhido por
   `archStyle` pelo tipo, altitude, frio e bioma) vai em `VillageGeo.style` e define a forma do
   telhado de cada casa (`Building.roof`: duas/quatro águas, plano, pátio, redondo, tenda), sorteada
   num gerador à parte para não mexer no traçado; `VillageGeo.port` põe cais, barcos e armazéns
   (`VillageMap.docks`). `ui/world/PlaceMap.tsx` desenha telhados com luz e sombra e árvores por estilo.
   `VillageGeo.population` liga `townSize`: quantas construções (cerca de 6 pessoas por casa na
   fantasia e 40 por prédio no real, com crescimento sublinear acima de 100) e o raio da área
-  construída; cidades grandes ganham travessas e preenchimento dos quarteirões, e quem não coube
-  no chão vira andares (`floorsFor` com `pressure`). Na época `atual` o estilo é `moderno`, com
-  ruas em grade alinhadas à estrada principal no lugar das ruas sinuosas.
+  construída. `planTown` só cria lotes com frente para uma rua (`Building.entry`), abre travessas
+  enquanto falta lote, e quem não coube no chão vira andares. A ordem de ocupação é maravilha,
+  praça e prédios públicos, construções da vocação (`VillageGeo.sector`), comércio e indústria,
+  casas, favela, armazéns e fazendas. Bairros (`VillageMap.districts`) e nomes de ruas vêm de
+  `world/townNames.ts`. Na época `atual` o estilo é `moderno`, com ruas em grade alinhadas à
+  estrada principal no lugar das ruas sinuosas.
 - Desenho do mapa-múndi em `ui/map/worldDraw.ts` (`drawWorld`, usado na tela e no "Exportar
   imagem"). O editor só refaz `deriveWorld` quando muda a geografia (alturas, posições das
   cidades, capitais); renomear ou mudar cor não refaz. Depois do primeiro cálculo (síncrono),

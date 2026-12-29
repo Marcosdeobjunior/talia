@@ -1,17 +1,19 @@
 /*
  * A cidade no zoom do mapa plano: quando aparece e até onde se aproxima. Ela é
- * desenhada bem maior que o real (0,6 célula, uns 33 km), para surgir antes de
+ * desenhada bem maior que o real (0,8 célula, uns 44 km), para surgir antes de
  * o relevo (cerca de 10 km por ponto) virar um borrão.
  */
 
-/** Largura da cidade no mapa, em células (a altura segue o desenho, 480×300). */
-export const CITY_CELLS = 0.6;
+/** Largura da cidade no mapa, em células (a altura segue o desenho, 640×400). */
+export const CITY_CELLS = 0.8;
 /** Zoom máximo (pixels por célula), só perto de uma cidade. */
 export const CITY_MAX_S = 4000;
+/** Zoom máximo do globo realista (o raio é o menor lado da tela vezes isto). */
+export const GLOBE_MAX_ZOOM = 240;
 /** Acima deste zoom as linhas do mapa-múndi saem: só relevo e cidade. */
 export const DEEP_S = 200;
 
-const ASPECT = 300 / 480;
+const ASPECT = 400 / 640;
 /** Distância (px) do ponteiro à cidade para o zoom ir até ela. */
 const NEAR = 200;
 
