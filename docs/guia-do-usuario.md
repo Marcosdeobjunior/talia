@@ -1499,6 +1499,11 @@ inventados) e **estradas** entre elas.
   (uns 33 km de largura), então a régua de medir e a escala em km não valem para ela. Longe de
   cidades, o zoom para no limite de sempre. Com as ruas na tela, arrastar passeia por elas (para
   mudar a cidade de lugar, afaste um pouco).
+- **Construções da cidade:** há 10 modelos de residência (térrea, geminadas, sobrado, em L, com
+  pátio, quatro águas, comprida, chalé, casarão e prédio), comércios (loja, padaria, taverna e
+  ferraria) e, conforme o tamanho da cidade, prefeitura, mercado, escola, casa de cura (hospital no
+  mundo real), biblioteca, quartel, torre e moinho, com o nome no mapa. Povos nômades e caçadores
+  continuam em tendas e cabanas.
 - **No globo, estilo Satélite:** o mundo aparece como um planeta visto do espaço, com relevo
   erodido, mar com profundidade e reflexo do sol, atmosfera, estrelas e **nuvens** (☁, ligadas de
   início; somem sozinhas ao aproximar). **☀ Sol** liga o dia e a noite, mostrando o lado escuro com as **luzes das
@@ -1641,8 +1646,7 @@ inventados) e **estradas** entre elas.
   lembra a escolha.
 - **Estradas de verdade:** as estradas geradas seguem o terreno como na engenharia: evitam rampas
   fortes (contornam as encostas), serras altas, pântanos e geleiras, preferem os vales ao lado dos
-  rios, aproveitam as estradas que já existem e cruzam rios por **pontes** (desenhadas no mapa ao
-  aproximar), escolhendo onde o rio é mais estreito. Rodovias e estradas geradas têm nome
+  rios, aproveitam as estradas que já existem e cruzam rios escolhendo onde o rio é mais estreito. Rodovias e estradas geradas têm nome
   automático (ex.: "Rodovia Beena–Orumbeor", escrito ao longo dela quando o mapa está aproximado);
   clique numa para ver o nome, o tipo e o comprimento. Mudar o nome ou o tipo a transforma numa
   rota sua.

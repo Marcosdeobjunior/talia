@@ -3,9 +3,11 @@
  * com sombra, lavouras, árvores) e "mapa" (ruas claras e contorno dos prédios).
  * Só o que se constrói é pintado: o terreno e a água são os do mapa.
  */
+import { modelLabel } from "../../../world/buildingModels";
 import type { Pt } from "../../../world/geom";
 import { hash, noise } from "../../../world/planet/noise";
 import { MAP_H, MAP_W, type VillageMap } from "../../../world/village";
+import { footprint, lookOf, paintModel, paintModelFlat } from "./models";
 import { onLand } from "./onLand";
 
 /** Pixels da imagem por unidade do desenho (2400 × 1500). */
@@ -118,6 +120,10 @@ function satellite(ctx: CanvasRenderingContext2D, v: VillageMap) {
     ? ["#b4b6b4", "#96705e", "#c9c4b8", "#7f858a"]
     : ["#9c6450", "#86553f", "#a87a5c", "#7c6a58"];
   for (const b of v.buildings) {
+    if (b.model) {
+      paintModel(ctx, b, v.era);
+      continue;
+    }
     const pts = b.corners;
     const height = Math.min(7, 1 + b.floors * (v.era ? 0.8 : 0.7));
     for (let s = 1; s <= 3; s++) {
@@ -201,20 +207,26 @@ function streets(ctx: CanvasRenderingContext2D, v: VillageMap) {
     stroke(ctx, r.width, r.main ? "#fde59b" : "#ffffff");
   }
   for (const b of v.buildings) {
-    const pts = b.corners;
+    if (b.model && lookOf(b.model).flat) {
+      paintModelFlat(ctx, b);
+      continue;
+    }
+    const parts = b.model ? footprint(b.model, b.corners) : [b.corners];
     const h = Math.min(5, 0.5 + b.floors * (v.era ? 0.6 : 0.5));
-    const up = shift(pts, -h * 0.5, -h);
-    path(ctx, shift(pts, 0.8, 0.8));
-    fill(ctx, "rgba(90,86,76,.14)");
-    pts.forEach((p, i) => {
-      const j = (i + 1) % pts.length;
-      path(ctx, [p, pts[j]!, up[j]!, up[i]!]);
-      fill(ctx, "#d3d0c8");
-      stroke(ctx, 0.2, "#bfbbb1");
-    });
-    path(ctx, up);
-    fill(ctx, b.kind === "templo" ? "#e9dcc0" : "#e8e6e0");
-    stroke(ctx, 0.3, "#c6c2b8");
+    for (const pts of parts) {
+      const up = shift(pts, -h * 0.5, -h);
+      path(ctx, shift(pts, 0.8, 0.8));
+      fill(ctx, "rgba(90,86,76,.14)");
+      pts.forEach((p, i) => {
+        const j = (i + 1) % pts.length;
+        path(ctx, [p, pts[j]!, up[j]!, up[i]!]);
+        fill(ctx, "#d3d0c8");
+        stroke(ctx, 0.2, "#bfbbb1");
+      });
+      path(ctx, up);
+      fill(ctx, b.kind === "templo" ? "#e9dcc0" : "#e8e6e0");
+      stroke(ctx, 0.3, "#c6c2b8");
+    }
   }
   for (const wall of [v.wall, v.citadel]) {
     if (!wall) continue;
@@ -319,6 +331,10 @@ export function drawCityLabels(
     const store = v.buildings.find((b) => b.kind === "armazem");
     if (store) text("Armazém", store.center[0], store.center[1] - 9, 13, "#8a5a1e");
     if (v.plaza) text("Praça", v.plaza.x, v.plaza.y + 2, 13, "#5f6368");
+    for (const b of v.buildings) {
+      const label = b.model && modelLabel(b.model, v.era);
+      if (label) text(label, b.center[0], b.center[1] - 11, 12, "#4a5568");
+    }
   }
   text(name, v.center[0], v.center[1] - v.height * 0.33, 17, "#3c4043");
 }

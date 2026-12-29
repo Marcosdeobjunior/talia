@@ -637,6 +637,9 @@ direções e bustrofédon).
   transparente), tirando o que cai na máscara de água do mapa (`FlatOptions.water`, o mesmo shader;
   `onLand.ts`). Perto, o shader estreita os leitos para o rio não cobrir a cidade. Acima de `DEEP_S`
   as linhas do mapa-múndi saem.
+  Cada casa, comércio e prédio público tem um `model` (`world/buildingModels.ts`), escolhido por
+  `furnish` em `village.ts` com um sorteio à parte; o desenho de cada um está em `city/models.ts`
+  (partes do lote, telhado e detalhes).
 - Globo comum (`ui/map/GlobeView.tsx`): o shader recebe uma terceira textura (`htex`, 2 px por grau: altura
   interpolada, terra e luzes das cidades por população) e calcula normais pelo gradiente da
   altura (Lambert, com limite para as encostas não ficarem pretas), reflexo do sol no mar,

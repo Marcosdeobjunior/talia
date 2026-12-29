@@ -612,29 +612,6 @@ function drawCopy(
         ctx.stroke(vectors.roads[type]);
       }
     }
-    // Pontes: um tabuleiro claro com guarda-corpos escuros, atravessando o rio.
-    // (no mapa de ruas, as pontes viram só ruído)
-    if (sd > 2.2 && !o.streets) {
-      for (const b of vectors.bridges) {
-        const len = b.type === "principal" ? 1.5 : 1.1;
-        const wid = (b.type === "principal" ? 3.6 : 2.4) * px;
-        ctx.save();
-        ctx.translate(b.x, b.y);
-        ctx.rotate(b.angle);
-        ctx.fillStyle = "#efe6cf";
-        ctx.fillRect(-len / 2, -wid / 2, len, wid);
-        ctx.strokeStyle = "#3a2c1e";
-        ctx.lineWidth = px * 1.1;
-        ctx.setLineDash([]);
-        ctx.beginPath();
-        ctx.moveTo(-len / 2, -wid / 2);
-        ctx.lineTo(len / 2, -wid / 2);
-        ctx.moveTo(-len / 2, wid / 2);
-        ctx.lineTo(len / 2, wid / 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
     // Estrada gerada selecionada: destaque por baixo.
     const selRoad = o.selectedRoad
       ? vectors.namedRoads.find((r) => r.name === o.selectedRoad)

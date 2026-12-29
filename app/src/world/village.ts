@@ -1,4 +1,5 @@
 import { distToPolyline, insidePoly, overlaps, rect, rng, smooth, type Pt } from "./geom";
+import { HOMES, PUBLIC, SHOPS, type BuildingModel } from "./buildingModels";
 
 /*
  * Gerador procedural do mini mapa de um lugar: estrada, rio, casas ao longo das
@@ -142,6 +143,8 @@ export interface Building {
   kind?: "templo" | "armazem";
   /** Forma do telhado (sem ela, duas águas). */
   roof?: Roof;
+  /** Modelo desenhado no mapa (tendas e cabanas redondas não têm). */
+  model?: BuildingModel;
 }
 
 export interface Dock {
@@ -794,6 +797,20 @@ function buildTown(
     }
   }
 
+  // Prédios públicos, comércios e o modelo de cada casa (sorteio à parte, para o
+  // traçado e as casas continuarem os mesmos).
+  if (style !== "nomade" && style !== "caca")
+    furnish(buildings, {
+      o,
+      era: g?.era,
+      size: cfg.target,
+      radius: cfg.radius,
+      center,
+      roads,
+      plaza: plaza?.r ?? 0,
+      blocked,
+    });
+
   // Campos cultivados em volta da área construída.
   const fields: Field[] = [];
   if (o.fields && g?.farmland !== false) {
@@ -853,4 +870,107 @@ function buildTown(
     style,
     docks,
   };
+}
+
+/** Os prédios públicos: tamanho, a que distância do centro e desde que tamanho. */
+const CIVIC: Record<
+  (typeof PUBLIC)[number],
+  { w: number; d: number; at: number; from: number; floors: number }
+> = {
+  prefeitura: { w: 24, d: 17, at: 0.1, from: 60, floors: 3 },
+  mercado: { w: 24, d: 20, at: 0.2, from: 40, floors: 1 },
+  torre: { w: 8, d: 8, at: 0.1, from: 150, floors: 3 },
+  escola: { w: 22, d: 17, at: 0.45, from: 90, floors: 2 },
+  hospital: { w: 19, d: 19, at: 0.55, from: 150, floors: 2 },
+  biblioteca: { w: 18, d: 13, at: 0.3, from: 180, floors: 2 },
+  quartel: { w: 28, d: 19, at: 0.62, from: 150, floors: 1 },
+  moinho: { w: 10, d: 10, at: 1.05, from: 20, floors: 2 },
+};
+
+function furnish(
+  buildings: Building[],
+  town: {
+    o: MapOptions;
+    era: VillageGeo["era"];
+    size: number;
+    radius: number;
+    center: Pt;
+    roads: Road[];
+    plaza: number;
+    blocked: (poly: Pt[]) => boolean;
+  },
+) {
+  const rand = rng((town.o.seed ^ 0x51c0de) >>> 0);
+  const [cx, cy] = town.center;
+  const distance = (b: Building) => Math.hypot(b.center[0] - cx, b.center[1] - cy);
+  const civic = new Set<Building>(buildings.filter((b) => b.kind === "templo"));
+  /** Direção da rua mais próxima, para o prédio se alinhar a ela. */
+  const street = (p: Pt) => {
+    let best = Infinity;
+    let angle = 0;
+    for (const r of town.roads)
+      for (let i = 1; i < r.points.length; i++) {
+        const q = r.points[i]!;
+        const q0 = r.points[i - 1]!;
+        const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (d < best) {
+          best = d;
+          angle = Math.atan2(q[1] - q0[1], q[0] - q0[0]);
+        }
+      }
+    return angle;
+  };
+
+  for (const model of PUBLIC) {
+    const spec = CIVIC[model];
+    if (town.size < spec.from) continue;
+    // moinho é coisa de vila com roças, no mundo de fantasia
+    if (model === "moinho" && (town.era || !town.o.fields || town.size > 250)) continue;
+    for (let tries = 0; tries < 260; tries++) {
+      const a = rand() * Math.PI * 2;
+      const r = town.plaza + 10 + spec.at * town.radius + (tries % 90) * 0.8;
+      const p: Pt = [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+      const angle = street(p);
+      const corners = rect(p[0], p[1], spec.w, spec.d, angle);
+      if (town.blocked(corners)) continue;
+      if ([...civic].some((b) => overlaps(b.corners, corners, 3))) continue;
+      // Tira as casas que estavam no caminho.
+      for (let i = buildings.length - 1; i >= 0; i--)
+        if (!civic.has(buildings[i]!) && overlaps(buildings[i]!.corners, corners, 1.5))
+          buildings.splice(i, 1);
+      const made: Building = {
+        corners,
+        center: p,
+        floors: spec.floors,
+        tone: Math.floor(rand() * 4),
+        model,
+      };
+      buildings.push(made);
+      civic.add(made);
+      break;
+    }
+  }
+
+  const houses = buildings
+    .filter((b) => !b.kind && !b.model && b.roof !== "tenda" && b.roof !== "redondo")
+    .sort((a, b) => distance(a) - distance(b));
+  // Comércios: parte das construções mais perto do centro.
+  const shops = Math.min(40, Math.max(2, Math.round(houses.length * 0.1)));
+  let made = 0;
+  for (let i = 0; i < houses.length && made < shops; i += 2)
+    houses[i]!.model = SHOPS[made++ % SHOPS.length]!;
+
+  // Casas: apinhadas no centro, soltas na beira.
+  const rings: (typeof HOMES)[number][][] = [
+    ["sobrado", "geminada", "predio", "patio"],
+    ["terrea", "em-l", "quatro-aguas", "geminada", "patio", "sobrado"],
+    ["terrea", "chale", "comprida", "casarao", "em-l"],
+  ];
+  const next = rings.map((ring) => Math.floor(rand() * ring.length));
+  const homes = houses.filter((b) => !b.model);
+  homes.forEach((b, i) => {
+    const t = i / homes.length;
+    const k = t < 0.33 ? 0 : t < 0.7 ? 1 : 2;
+    b.model = rings[k]![next[k]!++ % rings[k]!.length]!;
+  });
 }

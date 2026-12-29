@@ -1431,10 +1431,6 @@ export function buildVectors(map: WorldMap, d: Derived) {
     lakeLabels,
     roads,
     namedRoads,
-    bridges: d.bridges.map((b) => {
-      const [x, y] = warpPoint(b.x, b.y, d);
-      return { ...b, x, y };
-    }),
     routes,
     labels,
   };
